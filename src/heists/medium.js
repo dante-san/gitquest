@@ -1,601 +1,522 @@
 // Medium: practise on a branch, join two plans, settle a conflict.
 
-import { hd, dirty, put, isAnc, goTo } from '../git.js';
-import { say, caught, win, undo, begin } from './story.js';
+import { hd, unst, put, isAnc, goTo } from '../git.js';
+import { say, caught, win, undo, begin, commitAll, towards, has } from './story.js';
 import { G, gem } from '../art/parts.js';
-import { trophy, J4, house, J5, museum, tiara, jewels } from '../art/medium.js';
+import { J4, J5, trophy, house, museum, tiara, jewels } from '../art/medium.js';
 
-export default [
-  {
-    n: 'The townhouse',
-    p: 'Practise on a copy before you wake the dog.',
-    dir: 'townhouse',
-    place: 'house',
-    med: 1,
-    teach: ['switch'],
-    loot: G(0, 34, trophy, 1),
-    scene: house,
-    opts: {
-      lights: ['on', 'off'],
-      robot: ['dock', 'clean'],
-      feeder: ['full', 'drop'],
-      window: ['locked', 'open'],
-    },
-    desc: { lights: 'in the hall', robot: 'a robot vacuum', feeder: 'feeds the dog', window: 'your way in' },
-    start(S) {
-      begin(S, { lights: 'on', robot: 'dock', feeder: 'full', window: 'locked' });
+const merged = (S, b) => !!S.br[b] && isAnc(S, S.br[b], S.br.main);
+const mine = (S) => Object.keys(S.br).find((b) => b !== 'main' && !(S.J.others || []).includes(b));
+const switches = (S, ks) => [...ks.map((k) => ({ k })), ...(unst(S).length ? [commitAll(S)] : [])];
+
+const PLAN = { robot: 'dock', feeder: 'drop', lights: 'off', window: 'open' };
+const planGoals = (S) => {
+  const w = hd(S).w;
+  return [
+    ['Vacuum parked', w.robot === 'dock'],
+    ['Dog busy somewhere else', w.feeder === 'drop'],
+    ['Hall dark', w.lights === 'off'],
+    ['Window open', w.window === 'open'],
+  ];
+};
+const townhouse = {
+  n: 'The townhouse',
+  p: 'Practise on a copy before you wake the dog.',
+  place: 'house',
+  med: 1,
+  goal: 'Take the trophy without waking the dog or the owner.',
+  intro:
+    "A very big dog sleeps right in front of it, and you don't know what sets him off. So you will make a copy of the house and try things there first. In Git, a copy like that is called a branch.",
+  teach: ['switch'],
+  loot: G(0, 34, trophy, 1),
+  scene: house,
+  label: { robot: 'Robot vacuum', feeder: 'Dog food machine', lights: 'Hall lights', window: 'Window' },
+  opts: {
+    robot: ['dock', 'clean'],
+    feeder: ['full', 'drop'],
+    lights: ['on', 'off'],
+    window: ['locked', 'open'],
+  },
+  start(S) {
+    begin(S, { robot: 'dock', feeder: 'full', lights: 'on', window: 'locked' });
+  },
+  on(S, r) {
+    const copy = S.on !== 'main',
+      w = hd(S).w;
+    if (r.v === 'switch')
       say(
         S,
-        'A smart home with a very big dog.',
-        'The trophy is right behind him. You can control the lights, the robot vacuum and the food machine, but you have no idea how he will react. One bark and the owner wakes up. So make a copy of the house, and practise on that.',
+        r.made
+          ? 'Now there are two houses.'
+          : copy
+            ? 'You are in the copy.'
+            : 'You are back at the real house.',
+        r.made ? 'The real one, called main, and your copy. What you save here stays here.' : '',
       );
-    },
-    edit(S) {
-      const c = S.on != 'main';
+    if (r.v !== 'commit' && (r.v !== 'merge' || r.same || r.conf)) return;
+    const dog = J4(w);
+    if (dog === 'fight' || dog === 'howl') {
+      const t = dog === 'fight' ? 'The dog goes to war with the vacuum!' : 'The dog is afraid of the dark!';
+      const m =
+        dog === 'fight'
+          ? 'Barking everywhere.'
+          : 'He howls like a wolf. Give him something else to think about first, like food.';
+      if (copy)
+        return say(S, t, m + ' But only in the copy. In the real house, everyone is still asleep.', 'note');
+      return caught(S, t, m + ' The owner is awake. In your copy, food came before the dark.');
+    }
+    if (w.robot === 'clean') return;
+    if (has(w, PLAN))
       say(
         S,
-        dirty(S).length ? 'Changed, not saved.' : 'Back to how it was.',
-        dirty(S).length
-          ? c
-            ? 'Save it to see what happens in the copy.'
-            : 'Careful. You are changing the real house.'
-          : '',
+        copy ? 'It works, in the copy!' : 'It works!',
+        'The dog is eating, the hall is dark, and the window is open.',
       );
+    else if (r.ks?.includes('feeder') && w.feeder === 'drop')
+      say(S, 'Dinner time!', 'The dog trots off to the kitchen.');
+    else say(S, 'Saved.', 'Nobody stirs.');
+  },
+  steps: [
+    {
+      t: 'Make a copy of the house',
+      m: 'git switch -c makes a branch and takes you there. This one will be called test.',
+      at: [346, 385, 'A very big dog'],
+      now: () => [{ c: 'git switch -c test', l: 'Make a copy and go there' }],
+      done: (S) => mine(S),
     },
-    judge(w) {
-      const d = J4(w);
-      return d == 'fight'
-        ? ['The dog declares war on the vacuum!', 'Barking, crashing, a lamp goes over.']
-        : d == 'howl'
-          ? [
-              'He is afraid of the dark!',
-              'The lights go out and he howls like a wolf. He needs something to take his mind off it first.',
-            ]
-          : null;
+    {
+      on: 'copy',
+      t: 'Start the robot vacuum',
+      m: 'You are in the copy, so you can try anything. What does the dog think of the vacuum?',
+      at: [242, 388, 'The vacuum'],
+      now: () => [{ k: 'robot', v: 'clean' }],
+      done: (S) => S.w.robot === 'clean' || S.tried,
     },
-    enter(w) {
-      if (w.window != 'open') return ['soft', 'The window is locked.', 'You need a way in.'];
-      if (w.feeder != 'drop')
-        return [
-          'bad',
-          'You step on his tail.',
-          'He is asleep right in front of the trophy. Give him a reason to be somewhere else.',
-        ];
-      if (w.lights == 'on')
-        return [
-          'bad',
-          'The owner comes down for water.',
-          'The dog is busy, but the hall is bright and there you are. It should be dark.',
-        ];
-      return ['good'];
+    {
+      on: 'copy',
+      t: 'Save it, in the copy',
+      m: 'Only the copy will change. The real house is the small picture on the left.',
+      now: (S) => [towards(S, { robot: 'clean' }, 1)],
+      done: (S) => S.tried || (S.tried = hd(S).w.robot === 'clean'),
     },
-    git(S) {
-      const A = [],
-        d = dirty(S),
-        c = S.on != 'main',
-        t = Object.keys(S.br).find((b) => b != 'main');
-      if (!t)
-        A.push({
-          c: 'git switch -c test',
-          l: d.length
-            ? 'Make a copy, and take these changes with you'
-            : 'Make a copy of the house to practise on',
-        });
-      if (d.length)
-        A.push({
-          c: `git commit -am "${d.map((k) => k + ' ' + S.w[k]).join(', ')}"`,
-          l: c ? 'Save it in the copy' : 'Save it, and the real house obeys',
-          alt: !t,
-        });
-      else if (t)
-        A.push({
-          c: 'git switch ' + (c ? 'main' : t),
-          l: c ? 'Go back to the real house' : 'Go to the copy',
-          alt: !(c && S.good),
-        });
-      return A;
+    {
+      on: 'copy',
+      free: 1,
+      t: 'Your turn: find a plan that works',
+      m: 'Change something, then save it, as often as you like. Nothing you do here can wake anyone.',
+      goals: planGoals,
+      now: (S) => switches(S, Object.keys(PLAN)),
+      best: (S) => towards(S, PLAN, 1),
+      done: (S) => S.ready || (S.ready = S.on !== 'main' && has(hd(S).w, PLAN)),
     },
-    acts(S) {
-      const c = S.on != 'main';
-      const t = Object.keys(S.br).length > 1;
-      if (!c && !t && !S.n) return [];
-      return [
+    {
+      t: 'Go back to the real house',
+      m: 'Your plan works. git switch takes you back to main, the real house. Look at the lights when you get there.',
+      now: () => [{ c: 'git switch main', l: 'Go to the real house' }],
+      done: (S) => S.on === 'main',
+    },
+    {
+      on: 'main',
+      free: 1,
+      checkpoint: 1,
+      t: 'Your turn: do it for real',
+      m: 'Nothing has changed here. Your tests stayed in the copy. Use the same plan, but now a bark wakes the owner. Remember: he needs food before the lights go out.',
+      goals: planGoals,
+      now: (S) => switches(S, Object.keys(PLAN)),
+      best: (S) => towards(S, PLAN, 1),
+      done: (S) => S.on === 'main' && has(hd(S).w, PLAN),
+    },
+    {
+      on: 'main',
+      t: 'Climb in',
+      m: 'The dog is eating, and the hall is dark.',
+      at: [360, 250, 'The trophy'],
+      now: () => [
         {
-          l: c ? 'Test run: climb into the copy' : 'Climb in and take the trophy',
-          f() {
-            const w = hd(S).w,
-              r = S.J.enter(w);
-            if (r[0] == 'soft') return say(S, r[1], r[2]);
-            if (c) {
-              if (r[0] == 'bad')
-                return say(
-                  S,
-                  'In the copy: ' + r[1].charAt(0).toLowerCase() + r[1].slice(1),
-                  r[2] + ' Good thing this is made of cardboard.',
-                );
-              S.good = 1;
-              return say(
-                S,
-                'It works, in the copy!',
-                'Food first, lights out, window open, and leave that vacuum alone. The real house has not changed at all. Go back to main and do the same there.',
-              );
-            }
-            if (r[0] == 'bad') return caught(S, r[1], r[2], 1);
+          a: 'Climb in and take the trophy',
+          f: (S) =>
             win(
               S,
               'The trophy is yours!',
-              t
-                ? S.n
-                  ? 'Mistakes in the copy cost you nothing. The ones in the real house woke somebody up. That is the whole point of a copy.'
-                  : 'You tried it all on a copy first, and the real house never heard a thing. Best Dog in Show 1987 slept right through.'
-                : 'You did it without practising. Brave. Coders who skip the copy are not always so lucky.',
-            );
-          },
+              'You made your mistakes in a copy, where they cost nothing. That is why coders start almost every job with a new branch.',
+            ),
         },
-      ];
-    },
-    on(S, r) {
-      const c = S.on != 'main',
-        w = hd(S).w;
-      if (r.v == 'switch')
-        return say(
-          S,
-          r.made
-            ? 'Now there are two houses.'
-            : c
-              ? 'You are in the copy.'
-              : 'You are back at the real house.',
-          r.made
-            ? `The copy is called ${r.made}. Whatever you save here, the real house never knows. So try things. Make a mess.`
-            : c
-              ? 'Nothing here can wake anybody.'
-              : 'Look at the files: everything is how the owner left it. Your experiments stayed in the copy.' +
-                (S.good ? ' Now do it for real.' : ''),
-        );
-      if (r.v == 'commit' || (r.v == 'merge' && !r.same)) {
-        const j = S.J.judge(w);
-        if (j) {
-          if (c) return say(S, j[0], j[1] + ' But only in the copy. The real dog is still asleep.');
-          S.bad = 1;
-          return caught(S, j[0], j[1] + ' The owner is awake. This is what copies are for.');
-        }
-        const e = (r.ks || ['feeder']).includes('feeder') && w.feeder == 'drop';
-        return say(
-          S,
-          e ? 'Dinner time.' : 'Saved, and quiet.',
-          e
-            ? 'He trots off to the kitchen' +
-                (c ? ', in the copy.' : '.') +
-                (w.lights == 'on' ? ' The hall is still very bright, though.' : '')
-            : c
-              ? 'Nobody stirs. Do a test run when you think it is ready.'
-              : 'Nobody stirs.',
-        );
-      }
-      if (r.v == 'add' || r.v == 'restore') say(S, r.v == 'add' ? 'Packed.' : 'Put back.', '');
-      if (r.v == 'branch')
-        say(
-          S,
-          r.made ? 'You made a copy.' : 'These are your branches.',
-          r.made ? `It is called ${r.made}. Go there with git switch.` : '',
-        );
-    },
-    again(S) {
-      if (S.bad) {
-        undo(S);
-        S.bad = 0;
-      }
-      say(
-        S,
-        'You hide in the hedge.',
-        'The owner puts everything back and goes to bed. ' +
-          (Object.keys(S.br).length > 1 ? 'Practise a little more.' : 'Make a copy first this time.'),
-      );
-    },
-    real: [
-      [
-        'git switch -c',
-        'Makes a branch: your own copy of the project, where nothing you do can break the real one.',
       ],
-      ['git switch', 'Moves between branches. Your files change to match the one you are on.'],
-    ],
-  },
+    },
+  ],
+  real: [
+    ['git switch -c', "Makes a branch: your own copy of the project, where you can't break the real one."],
+    ['git switch', 'Moves you between branches. Your files change to match.'],
+  ],
+};
 
-  {
-    n: 'The museum',
-    p: 'Two plans. Make them one.',
-    dir: 'museum',
-    place: 'museum',
-    med: 1,
-    pre: 1,
-    teach: ['branch', 'merge'],
-    loot: G(0, 0, gem, 0.72),
-    scene: museum,
-    opts: { radio: ['news', 'rock', 'lullaby'], heating: ['cool', 'warm'], coffee: ['on', 'off'] },
-    desc: {
-      radio: 'by the guard',
-      heating: 'by the guard',
-      coffee: 'his coffee machine',
-      lasers: 'Mina handles this',
-      camera: 'Mina handles this',
-      case: 'Mina handles this',
-    },
-    start(S) {
-      const w = { radio: 'news', heating: 'cool', coffee: 'on', lasers: 'on', camera: 'on', case: 'locked' };
-      begin(S, w);
-      let p = 'a1f0',
-        x = { ...w };
-      [
-        ['c37b', 'Camera plays a loop', { camera: 'loop' }],
-        ['e5d2', 'Lasers off', { lasers: 'off' }],
-        ['f908', 'Case open', { case: 'open' }],
-      ].forEach(([id, m, c]) => {
-        x = { ...x, ...c };
-        p = put(S, { id, m, by: 'Mina', w: { ...x }, p: [p], b: 'lasers' });
-      });
-      S.br.lasers = p;
-      say(
+const SLEEPY = { coffee: 'off', radio: 'lullaby', heating: 'warm' };
+const theMuseum = {
+  n: 'The museum',
+  p: 'Two plans. Make them one.',
+  place: 'museum',
+  med: 1,
+  map: 1,
+  others: ['lasers'],
+  hidden: (S) => !S.listed,
+  goal: 'Take the diamond, together with your partner Mina.',
+  intro:
+    'Mina takes care of the lasers and you take care of the guard. You each work in your own branch, so nobody gets in the way. Then you will join the two halves in the real museum.',
+  teach: ['branch', 'merge'],
+  loot: G(0, 0, gem, 0.72),
+  scene: museum,
+  label: { coffee: 'Coffee machine', radio: 'Radio', heating: 'Heating' },
+  opts: { coffee: ['on', 'off'], radio: ['news', 'rock', 'lullaby'], heating: ['cool', 'warm'] },
+  start(S) {
+    let w = { coffee: 'on', radio: 'news', heating: 'cool', lasers: 'on', case: 'locked' },
+      p = 'a1f0';
+    begin(S, w);
+    for (const [id, m, c] of [
+      ['c37b', 'Lasers off', { lasers: 'off' }],
+      ['e5d2', 'Case open', { case: 'open' }],
+    ]) {
+      w = { ...w, ...c };
+      p = put(S, { id, m, by: 'Mina', w, p: [p], b: 'lasers' });
+    }
+    S.br.lasers = p;
+  },
+  on(S, r) {
+    const w = hd(S).w,
+      main = S.on === 'main',
+      g = J5(w);
+    if (r.v === 'branch' && !r.made) {
+      S.listed = 1;
+      return say(
         S,
-        'You have a partner now.',
-        "Mina is good with lasers. You are good with people, especially sleepy ones. She says her half is done and waiting for you on a branch, but she didn't say which. List them.",
+        'Two branches.',
+        "main is the real museum. lasers is Mina's copy, with the lasers already off.",
       );
-    },
-    edit(S) {
-      say(
+    }
+    if (r.v === 'switch') {
+      S.listed = 1;
+      return say(
         S,
-        dirty(S).length ? 'Changed, not saved.' : 'Back to how it was.',
-        dirty(S).length
-          ? S.on == 'main'
-            ? 'This would happen in the real museum.'
-            : 'Save it to see how the guard likes it.'
-          : '',
+        main ? 'You are in the real museum.' : r.made ? 'This is your own copy.' : `You are in ${S.on}.`,
+        r.made ? 'The lasers are still on in here, and that is fine. They are not your half.' : '',
       );
-    },
-    git(S) {
-      if (!S.listed) return [{ c: 'git branch', l: 'List every branch' }];
-      const A = [],
-        d = dirty(S),
-        on = S.on,
-        m = on == 'main',
-        me = Object.keys(S.br).find((b) => b != 'main' && b != 'lasers');
-      if (d.length)
-        A.push({
-          c: `git commit -am "${d.map((k) => k + ' ' + S.w[k]).join(', ')}"`,
-          l: m ? 'Save it, and the real museum obeys' : 'Save it in the copy',
-        });
-      if (!me && m) A.push({ c: 'git switch -c guard', l: 'Make a copy for your half', alt: !!d.length });
-      if (!d.length) {
-        if (m)
-          [me, 'lasers'].forEach(
-            (b) =>
-              b &&
-              !isAnc(S, S.br[b], S.br.main) &&
-              A.push({
-                c: 'git merge ' + b,
-                l:
-                  b == me ? 'Bring your half into the real museum' : "Bring Mina's half into the real museum",
-              }),
+    }
+    if (r.conf || r.same || !['commit', 'merge'].includes(r.v)) return;
+    if (main && w.lasers === 'off' && g !== 'sleep')
+      return caught(
+        S,
+        'The guard sees the lasers go out!',
+        'He is wide awake, and looking right at them. Put him to sleep first, then switch off the lasers.',
+      );
+    if (r.v === 'merge' || r.merged)
+      return w.lasers === 'off'
+        ? say(
+            S,
+            'The lasers go out, and he keeps snoring.',
+            'Git joined both halves by itself, because you each changed different files.',
+          )
+        : say(
+            S,
+            main ? 'The guard falls asleep, for real.' : 'Joined.',
+            main ? 'Your half is now part of the real museum.' : '',
           );
-        Object.keys(S.br)
-          .filter((b) => b != on)
-          .forEach((b) =>
-            A.push({
-              c: 'git switch ' + b,
-              l:
-                b == 'main'
-                  ? 'Go to the real museum'
-                  : b == 'lasers'
-                    ? "Look at Mina's copy"
-                    : 'Go to your copy',
-              alt: !(b == 'main' && on == me && J5(hd(S).w) == 'sleep'),
-            }),
-          );
-      }
-      return A;
+    say(
+      S,
+      ...{
+        coffee: ['He pours another cup.', 'As long as there is coffee, he stays awake.'],
+        dance: ['He loves this song!', 'Now he is dancing. Something softer, maybe.'],
+        yawn: ['He yawns.', 'Almost there. One more thing.'],
+        watch: ['No more coffee.', 'He is bored, but still awake.'],
+        sleep: ['He is fast asleep.', main ? '' : 'Your half works, in your copy.'],
+      }[g],
+    );
+  },
+  again(S) {
+    undo(S, 1);
+  },
+  steps: [
+    {
+      t: "Find Mina's branch",
+      m: 'Her half is ready. git branch lists every branch there is.',
+      at: [440, 300, 'Lasers'],
+      now: () => [{ c: 'git branch', l: 'List all branches' }],
+      done: (S) => S.listed,
     },
-    acts(S) {
-      if (S.on != 'main' || !S.listed) return [];
-      return [
+    {
+      t: 'Make a branch for your half',
+      m: 'The same command as in the townhouse. This one will be called guard.',
+      at: [240, 330, 'Your half'],
+      now: () => [{ c: 'git switch -c guard', l: 'Make a copy and go there' }],
+      done: (S) => mine(S),
+    },
+    {
+      on: 'copy',
+      free: 1,
+      t: 'Your turn: put the guard to sleep',
+      m: 'What makes people sleepy? Change something, then save it, until all three are done.',
+      goals: (S) => [
+        ['No more coffee', hd(S).w.coffee === 'off'],
+        ['Soft music', hd(S).w.radio === 'lullaby'],
+        ['A warm room', hd(S).w.heating === 'warm'],
+      ],
+      now: (S) => switches(S, Object.keys(SLEEPY)),
+      best: (S) => towards(S, SLEEPY, 1),
+      done: (S) => S.ready || (S.ready = S.on !== 'main' && has(hd(S).w, SLEEPY)),
+    },
+    {
+      t: 'Go back to the real museum',
+      m: 'Both halves work, each in its own copy. The real museum still knows nothing about them.',
+      now: () => [{ c: 'git switch main', l: 'Go to the real museum' }],
+      done: (S) => S.on === 'main',
+    },
+    {
+      on: 'main',
+      free: 1,
+      checkpoint: 1,
+      t: 'Which half goes first?',
+      m: 'git merge brings a branch into the one you are in. Choose the order with care: the guard is awake, and he can see the lasers from where he stands.',
+      at: [240, 330, 'Wide awake'],
+      now: (S) => [
+        { c: 'git merge ' + mine(S), l: 'Put the guard to sleep' },
+        { c: 'git merge lasers', l: 'Switch off the lasers' },
+      ],
+      done: (S) => merged(S, mine(S)) || J5(S.all[S.br.main].w) === 'sleep',
+    },
+    {
+      on: 'main',
+      free: 1,
+      t: "Your turn: join Mina's half",
+      m: 'He is asleep, so now the lasers can go. Her branch is called lasers.',
+      at: [440, 300, 'Lasers'],
+      now: () => [{ c: 'git merge lasers', l: 'Switch off the lasers' }],
+      done: (S) => S.all[S.br.main].w.lasers === 'off',
+    },
+    {
+      on: 'main',
+      t: 'Take the diamond',
+      m: 'The guard is asleep, the lasers are off, and the case is open.',
+      at: [440, 190, 'The diamond'],
+      now: () => [
         {
-          l: 'Take the diamond',
-          f() {
-            const w = hd(S).w;
-            if (w.lasers == 'on')
-              return caught(
-                S,
-                'Zap!',
-                "You get one toe into the lasers. Mina's half is not in the real museum yet.",
-              );
-            if (J5(w) != 'sleep') return caught(S, 'Caught!', 'The guard is very much awake.');
+          a: 'Take the diamond',
+          f: (S) =>
             win(
               S,
               'The diamond is yours!',
-              "Two people worked at the same time without getting in each other's way. Then two commands made both plans real.",
-            );
-          },
+              'Two people worked at the same time without getting in each other\'s way. Then "merge" made their work one.',
+            ),
         },
-      ];
-    },
-    on(S, r) {
-      const w = hd(S).w,
-        g = J5(w),
-        m = S.on == 'main';
-      if (r.v == 'branch') {
-        const f = !S.listed;
-        S.listed = 1;
-        return say(
-          S,
-          r.made ? 'You made a copy.' : f ? 'There it is: lasers.' : 'Your branches.',
-          r.made
-            ? `Go there with git switch ${r.made}.`
-            : f
-              ? "main is the real museum. lasers is Mina's copy, where her half already works. Now make a copy for your half: put that guard to sleep."
-              : '',
-        );
-      }
-      if (r.v == 'switch') {
-        S.listed = 1;
-        if (r.made)
-          return say(
-            S,
-            'Your own copy.',
-            "Mina's lasers are not in here, and that is fine. You only worry about the guard. What makes people sleepy?",
-          );
-        return say(
-          S,
-          m
-            ? 'You are in the real museum.'
-            : S.on == 'lasers'
-              ? "This is Mina's copy."
-              : 'You are in your copy.',
-          m
-            ? Object.keys(S.br).some(
-                (b) => b != 'main' && b != 'lasers' && J5(S.all[S.br[b]].w) == 'sleep',
-              ) && J5(w) != 'sleep'
-              ? 'Both halves work, each in its own copy. Nothing has happened here yet. Bring them in, but think about which goes first. The guard can see the laser panel.'
-              : 'Nothing has happened here yet.'
-            : S.on == 'lasers'
-              ? 'Lasers off, camera on a loop, case open. Lovely work. But in here the guard is wide awake.'
-              : g == 'sleep'
-                ? 'He is still asleep in here.'
-                : 'The guard is your problem.',
-        );
-      }
-      const gm = {
-        coffee: ['He pours another cup.', 'As long as there is coffee, he will never sleep.'],
-        dance: ['He loves this song!', 'He has not danced like this in years. Wrong direction.'],
-        yawn: ['He yawns.', 'Getting there. One more thing should do it.'],
-        watch: ['He stares at the diamond.', 'Nothing on the radio but news. He is bored, but awake.'],
-        sleep: [
-          'He is fast asleep.',
-          m ? 'For real.' : 'Your half works, in your copy. Time to bring it to the real museum.',
-        ],
-      }[g];
-      if (r.v == 'commit' && !r.merged) return say(S, gm[0], gm[1]);
-      if (r.v == 'merge' || r.merged) {
-        if (r.same) return say(S, 'Nothing new.', 'That half is already in here.');
-        if (m && w.lasers == 'off' && g != 'sleep') {
-          S.bad = 1;
-          return caught(
-            S,
-            'The laser panel goes dark!',
-            "And the guard, wide awake, is looking right at it. Put him to sleep first, then bring in Mina's half.",
-          );
-        }
-        if (!m) return say(S, 'Both halves work together in this copy.', 'Now the real museum needs them.');
-        return say(
-          S,
-          w.lasers == 'off' ? 'The lasers go out.' : gm[0],
-          w.lasers == 'off'
-            ? 'The camera loops, the case is open, and he is still snoring. Git joined both halves for you, because you each changed different files.'
-            : "Your half is in the real museum now. Next, Mina's.",
-        );
-      }
-      if (r.v == 'add' || r.v == 'restore') say(S, r.v == 'add' ? 'Packed.' : 'Put back.', '');
-    },
-    again(S) {
-      if (S.bad) {
-        undo(S, 1);
-        S.bad = 0;
-        say(
-          S,
-          'You slip out through the gift shop.',
-          'He switches everything back on. Both copies are safe on your laptop, so try another order.',
-        );
-      } else say(S, 'You slip out through the gift shop.', 'He goes back to his post.');
-    },
-    real: [
-      ['git branch', 'Lists all the branches in a project.'],
-      [
-        'git merge',
-        'Brings another branch into the one you are on. Git joins the changes by itself when they touch different things.',
       ],
+    },
+  ],
+  real: [
+    ['git branch', 'Lists all the branches in a project.'],
+    [
+      'git merge',
+      'Brings another branch into the one you are on. Git joins the changes by itself when they are in different places.',
     ],
-  },
+  ],
+};
 
-  {
-    n: 'The jewellery shop',
-    p: 'You and the guard changed the same files.',
-    dir: 'jewellery-shop',
-    place: 'shop',
-    med: 1,
-    pre: 2,
-    teach: ['merge --abort'],
-    loot: G(0, 16, tiara, 0.72),
-    scene: jewels,
-    opts: {},
-    desc: {
-      patrol: 'when the guard walks his round',
-      door: 'the front door',
-      logbook: 'the boss reads it at midnight',
-      case: 'the glass case',
-      lights: 'in the shop',
-    },
-    tip: {
-      patrol: 'He set this himself, and keeps checking it on his phone. It is 22:00 now.',
-      door: "He won't look at the door again until his patrol.",
-      logbook: 'He will notice if his line is gone. The boss will worry if yours is.',
-    },
-    picks: (k, c, S) => {
-      const [h, y] = S.on == 'main' ? [c.ours, c.theirs] : [c.theirs, c.ours];
-      return [['Keep his', h], ['Keep yours', y], ...(k == 'logbook' ? [['Keep both', h + ' ' + y]] : [])];
-    },
-    start(S) {
-      const w = { patrol: '21:00', door: 'locked', logbook: 'empty', case: 'locked', lights: 'bright' };
-      begin(S, w);
-      S.br.plan = put(S, {
-        id: 'c37b',
-        m: 'My plan',
-        by: 'You',
-        w: { ...w, patrol: 'never', door: 'unlocked', logbook: 'Nothing to report.', case: 'open' },
-        p: ['a1f0'],
-        b: 'plan',
-      });
-      S.br.main = put(S, {
-        id: 'e5d2',
-        m: 'Patrol after dinner, door double locked',
-        by: 'The guard',
-        w: { ...w, patrol: '23:00', door: 'double-locked', logbook: 'Fixed the door.', lights: 'dim' },
-        p: ['a1f0'],
-        b: 'main',
-      });
-      S.on = 'plan';
-      goTo(S, 'c37b');
-      say(
-        S,
-        'Your plan is ready.',
-        'It works in your copy: no patrol, door unlocked, case open. All you have to do is bring it into the real shop. Easy.',
-      );
-    },
-    git(S) {
-      if (S.on != 'main') return [{ c: 'git switch main', l: 'Go to the real shop' }];
-      const A = [];
-      if (!isAnc(S, S.br.plan, S.br.main))
-        A.push({ c: 'git merge plan', l: 'Bring your plan into the real shop' });
-      A.push({ c: 'git switch plan', l: 'Look at your copy again', alt: 1 });
-      return A;
-    },
-    acts(S) {
-      const w = hd(S).w;
-      return S.on == 'main' && !S.conf && w.case == 'open' && w.door == 'unlocked'
-        ? [
-            {
-              l: 'Take the tiara',
-              f() {
-                win(
-                  S,
-                  'The tiara is yours!',
-                  'Two people changed the same lines. You read both sides, kept what made sense, and even used both once. Plenty of coders are scared of this. You just did it in the dark.',
-                );
-              },
-            },
-          ]
-        : [];
-    },
-    on(S, r) {
-      const w = hd(S).w;
-      if (r.v == 'switch')
-        return say(
-          S,
-          S.on == 'main' ? 'Something is different.' : 'You are in your copy.',
-          S.on == 'main'
-            ? 'While you were planning, the guard was working too. He moved his patrol, double locked the door and wrote in the log book. You changed those same three files.'
-            : 'Here, your plan still works perfectly.',
-        );
-      if (r.abort)
-        return say(
-          S,
-          'As if nothing happened.',
-          'Calling it off is always allowed. Merge again when you are ready.',
-        );
-      if (r.conf)
-        return say(
-          S,
-          'You both changed the same things.',
-          "Git joined what it could: the case is yours, the lights are his. But three files have two answers each, and it won't guess. The top one is " +
-            (S.on == 'main' ? 'his, the bottom one is yours' : 'yours, the bottom one is his') +
-            '. You decide.',
-        );
-      if (r.v == 'add')
-        return say(
-          S,
-          'Settled.',
-          S.conf && Object.values(S.conf.f).every((x) => x.added)
-            ? 'Git is happy. Save it, and it becomes real.'
-            : '',
-        );
-      if (S.on != 'main' && (r.merged || r.v == 'merge'))
-        return say(
-          S,
-          'Settled, in your copy.',
-          'Nothing has happened in the real shop yet. Go there and bring this in.',
-        );
-      if (S.on == 'main' && !r.same && (r.merged || r.v == 'merge')) {
-        S.cm = !!r.merged;
-        const bad = (t, m) => {
-          S.bad = 1;
-          caught(S, t, m);
-        };
-        if (w.patrol != '23:00')
-          return bad(
-            '"I never wrote never."',
-            'The guard checks his phone, sees his patrol is gone, and gets up to look around. He would not have noticed his own time.',
-          );
-        if (w.logbook.startsWith('Nothing'))
-          return bad(
-            '"Where is my line?"',
-            'He opens the log book and his entry has disappeared. Now he is suspicious.',
-          );
-        if (!w.logbook.includes('Nothing'))
-          return bad(
-            'The phone rings.',
-            'The boss reads "Fixed the door." and nothing else, and calls to ask what broke. The guard goes to check the door. You are at the door.',
-          );
-        if (w.door != 'unlocked')
-          return bad(
-            'You rattle the door.',
-            'Double locked. He hears it from his desk. You did need your version of that one.',
-          );
-        return say(
-          S,
-          'The lock clicks.',
-          'His patrol is at 23:00, as he wanted. The log book says "Fixed the door. Nothing to report." You have an hour.',
-        );
-      }
-      if (r.v == 'merge') say(S, 'Nothing new.', 'That is already in here.');
-    },
-    again(S) {
-      if (S.bad && !S.cm) {
-        S.br.plan = S.all[S.br.plan].p[0];
-        undo(S, 1);
-        S.bad = 0;
-        say(
-          S,
-          'You duck behind a parked car.',
-          'He puts it all back. Your copy is how it was before you settled things, so think about that last choice.',
-        );
-      } else if (S.bad) {
-        S.br.main = S.back.id;
-        const b = S.cback;
-        S.on = 'main';
-        S.conf = b.conf;
-        Object.values(S.conf.f).forEach((x) => (x.added = 0));
-        S.w = { ...b.w };
-        S.idx = { ...b.idx };
-        S.bad = 0;
-        say(
-          S,
-          'You duck behind a parked car.',
-          'He puts it all back. You are in the middle of the merge again, so think about that last choice.',
-        );
-      } else say(S, 'You duck behind a parked car.', '');
-    },
-    real: [
-      [
-        'A merge conflict',
-        'Happens when two people change the same lines. Git shows both versions. You edit the file to what it should be, then git add and git commit.',
-      ],
-      ['git merge --abort', 'Calls the merge off and puts everything back. Nobody minds.'],
-    ],
+const BOTH = 'Fixed the door. Nothing to report.';
+const RIGHT = { patrol: '23:00', door: 'unlocked', logbook: BOTH };
+const settled = (k) => (S) => (S.conf ? S.conf.f[k]?.pick != null : merged(S, 'plan'));
+const question = (k, t, m, at, first) => ({
+  conflict: 1,
+  free: 1,
+  checkpoint: first,
+  t,
+  m,
+  at,
+  now: () => [{ pick: k }],
+  best: () => ({ pick: k, v: RIGHT[k] }),
+  done: settled(k),
+});
+const jewelleryShop = {
+  n: 'The jewellery shop',
+  p: 'You and the guard changed the same files.',
+  place: 'shop',
+  med: 1,
+  map: 1,
+  goal: 'Take the tiara, without the guard noticing that his files changed.',
+  intro:
+    'Your plan is ready in your own branch. But while you were planning, the guard was working too, and he changed the same files. Git calls that a conflict. It sounds scary, but it only means: two answers, you choose.',
+  teach: [],
+  loot: G(0, 16, tiara, 0.72),
+  scene: jewels,
+  label: { patrol: 'Patrol', door: 'Front door', logbook: 'Log book' },
+  opts: {},
+  picks: (k, c, S) => {
+    const [h, y] = S.on === 'main' ? [c.ours, c.theirs] : [c.theirs, c.ours];
+    return [
+      ["Keep the guard's", h],
+      ['Keep yours', y],
+      ...(k === 'logbook' ? [['Keep both', h + ' ' + y]] : []),
+    ];
   },
-];
+  start(S) {
+    const w = { patrol: '21:00', door: 'locked', logbook: 'empty', case: 'locked', lights: 'bright' };
+    begin(S, w);
+    S.br.plan = put(S, {
+      id: 'c37b',
+      m: 'My plan',
+      by: 'You',
+      p: ['a1f0'],
+      b: 'plan',
+      w: { ...w, patrol: 'never', door: 'unlocked', logbook: 'Nothing to report.', case: 'open' },
+    });
+    S.br.main = put(S, {
+      id: 'e5d2',
+      m: 'Patrol after dinner',
+      by: 'The guard',
+      p: ['a1f0'],
+      b: 'main',
+      w: { ...w, patrol: '23:00', door: 'double-locked', logbook: 'Fixed the door.', lights: 'dim' },
+    });
+    S.on = 'plan';
+    goTo(S, 'c37b');
+  },
+  on(S, r) {
+    const w = hd(S).w;
+    if (r.v === 'switch')
+      return say(
+        S,
+        S.on === 'main' ? 'This is the real shop.' : 'You are in your copy.',
+        S.on === 'main'
+          ? 'The guard moved his patrol, double locked the door and wrote in the log book.'
+          : '',
+      );
+    if (r.abort) return void (S.step = 0);
+    if (r.conf)
+      return say(
+        S,
+        'Conflict!',
+        'Git joined everything it could. Three files have two different answers.',
+        'note',
+      );
+    if (r.v === 'add') return say(S, 'All settled.', 'One thing left: save it.');
+    if (r.same || !(r.merged || r.v === 'merge')) return;
+    if (S.on !== 'main') return say(S, 'Settled, in your copy.', 'The real shop knows nothing about it yet.');
+    S.direct = !!r.merged;
+    const bad = (k, t, m) => {
+      S.wrong = k;
+      caught(S, t, m);
+    };
+    if (w.patrol !== '23:00')
+      return bad(
+        'patrol',
+        '"I never wrote never."',
+        'The guard checks his phone, sees that his patrol is gone, and gets up to look around. His own time would have been fine: it leaves you an hour.',
+      );
+    if (w.logbook.startsWith('Nothing'))
+      return bad(
+        'logbook',
+        '"Where is my line?"',
+        'The guard opens the log book, and what he wrote is gone. Keep his line as well.',
+      );
+    if (!w.logbook.includes('Nothing'))
+      return bad(
+        'logbook',
+        'The phone rings.',
+        'The boss reads "Fixed the door." and nothing else, and calls to ask what broke. Keep your line as well.',
+      );
+    if (w.door !== 'unlocked')
+      return bad(
+        'door',
+        'You rattle the door.',
+        'Double locked, and he hears it. Here you needed your own version.',
+      );
+    say(S, 'The lock clicks open.', 'And the guard has no idea that anything changed.');
+  },
+  again(S) {
+    if (!S.direct) {
+      S.br.plan = S.all[S.br.plan].p[0];
+      undo(S, 1);
+      S.step = 0;
+      return;
+    }
+    S.br.main = S.back.id;
+    S.conf = S.cback.conf;
+    S.w = { ...S.cback.w };
+    S.idx = { ...S.cback.idx };
+    for (const x of Object.values(S.conf.f)) x.added = 0;
+    S.conf.f[S.wrong].pick = null;
+  },
+  steps: [
+    {
+      checkpoint: 1,
+      t: 'Go to the real shop',
+      m: 'In your copy, everything is ready: no patrol, door unlocked, case open.',
+      now: () => [{ c: 'git switch main', l: 'Go to the real shop' }],
+      done: (S) => S.on === 'main',
+    },
+    {
+      on: 'main',
+      free: 1,
+      t: 'Your turn: bring your plan in',
+      m: 'Compare the two columns in the table. Both of you changed the patrol, the door and the log book. Merge your branch, called plan, and see what Git does.',
+      now: () => [{ c: 'git merge plan', l: 'Bring your plan into the real shop' }],
+      done: (S) => S.conf || merged(S, 'plan'),
+    },
+    question(
+      'patrol',
+      'When does the guard walk his round?',
+      'It is 22:00 now. He picked this time himself, and he keeps checking it on his phone.',
+      [256, 92, '22:00'],
+      1,
+    ),
+    question(
+      'door',
+      'What about the door?',
+      "He won't look at it again until his round. And you still need to get in.",
+      [95, 250, 'The door'],
+    ),
+    question(
+      'logbook',
+      'What should the log book say?',
+      'The guard will miss his own line if it disappears. And the boss, who reads it at midnight, wants to see "Nothing to report."',
+      [616, 312, 'The log book'],
+    ),
+    {
+      conflict: 1,
+      t: 'Tell Git they are settled',
+      m: 'You chose an answer for all three. git add marks them as done. The dot means: every file.',
+      now: () => [{ c: 'git add .', l: 'Mark all files as settled' }],
+      done: (S) => (S.conf ? Object.values(S.conf.f).every((x) => x.added) : merged(S, 'plan')),
+    },
+    {
+      conflict: 1,
+      free: 1,
+      t: 'Your turn: save the merge',
+      m: 'The real shop changes the moment you commit.',
+      at: [95, 250, 'Watch this'],
+      now: () => [{ c: 'git commit -m "Merge plan"', l: 'Save it' }],
+      done: (S) => merged(S, 'plan') && S.st === 'play',
+    },
+    {
+      t: 'Take the tiara',
+      m: 'The door is open, the case is open, and he is watching his burger.',
+      at: [420, 140, 'The tiara'],
+      now: () => [
+        {
+          a: 'Take the tiara',
+          f: (S) =>
+            win(
+              S,
+              'The tiara is yours!',
+              'Two people changed the same lines. You read both sides and kept what made sense. Plenty of coders are afraid of this, and you just did it in the dark.',
+            ),
+        },
+      ],
+    },
+  ],
+  real: [
+    [
+      'A merge conflict',
+      'Happens when two people change the same lines. Git shows both, and you edit the file to what it should be.',
+    ],
+    ['git add, then git commit', 'Tells Git a conflict is settled, and finishes the merge.'],
+    ['git merge --abort', 'Calls the merge off and puts everything back. Nobody minds.'],
+  ],
+};
+
+export default [townhouse, theMuseum, jewelleryShop];

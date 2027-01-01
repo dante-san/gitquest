@@ -1,23 +1,31 @@
 // The levels, in order. A heist is an object with:
-//   n, p       its name and one-line pitch
-//   dir        the folder name shown above the files
-//   place      what the real building is called ("house"), for heists with branches
-//   teach      commands it introduces. They start as buttons here, and in every
-//              later heist the player fills them in
-//   opts       files the player can change, with their possible values
-//   desc       a few words about each file
-//   start(S)   set up the files and the opening text
-//   edit(S,k)  react to a changed file
-//   git(S)     Git commands worth offering now: { c: command, l: what it does }
-//   acts(S)    things to do in the building: { l: label, f: what happens }
-//   on(S,r)    react to a Git command, where r is the engine's answer
-//   again(S)   after being caught
-//   scene      draw it (see src/art)
-//   real       what the commands are for in real work, shown after a win
-//   picks, tip optional: its own buttons and advice for a merge conflict.
-//              Without them the game shows a plain choice between the two
-// `med` turns on the branch view and map. `pre: 1` hides the branches until
-// `git branch` has been run. `pre: 2` means the heist opens on a branch.
+//   n, p          its name and one-line pitch
+//   place         what the building is called, such as "shop"
+//   goal, intro   shown before the first step
+//   teach         the Git commands it introduces
+//   label         a plain name for each file
+//   opts          files the player can change, with their possible values
+//   start(S)      set up the files
+//   edit(S,k,v)   optional: react to a changed file
+//   on(S,r)       react to a Git command, where r is the engine's answer
+//   again(S)      optional: put things back after being caught
+//   scene         draws it (see src/art)
+//   real          what the commands are for in real work, shown after a win
+//   steps         what the player does, one at a time
+//
+// A step has:
+//   t, m          what to do, and why
+//   at            [x, y, label]: a marker on the picture
+//   now(S)        what can be pressed (see `view` in src/game.js)
+//   done(S)       true when the game can move on. The last step has none
+//   free          a "your turn" step: nothing is highlighted until the player
+//                 asks for help, and known commands have a word missing
+//   best(S)       the next move to show then. Without it, the first control
+//   goals(S)      a checklist: [text, done]
+//   on            'main' or 'copy': the branch it happens in
+//   checkpoint    being caught later brings the player back here
+//
+// `med` shows branches, `map` draws them, `quick` hides the staging column.
 
 import easy from './easy.js';
 import medium from './medium.js';

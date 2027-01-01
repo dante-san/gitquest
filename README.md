@@ -4,7 +4,7 @@ Learn Git by breaking into places.
 
 Every building runs on code, and you are a coder with sticky fingers. Change a
 file to turn off the lights, and nothing happens. Save it with Git, and the
-building obeys. You will get caught. That is what `git reset` is for.
+building obeys. The game walks you through it one step at a time.
 
 ![The front page, with a thief holding a diamond on a rooftop above the list of heists](docs/front.png)
 
@@ -17,7 +17,7 @@ never touches your files.
 
 | Level | Heist | What goes wrong | What you learn |
 | --- | --- | --- | --- |
-| Easy | The corner shop | The owner hears the lock if you do two things at once | `status`, `add`, `commit` |
+| Easy | The corner shop | Nothing. You are shown every step | `status`, `add`, `commit` |
 | Easy | The bakery | A cat walks over your keyboard | `diff`, `restore` |
 | Easy | The safe | A wrong guess sets off the alarm | `log`, `reset` |
 | Medium | The townhouse | A very big dog hates the robot vacuum | `switch`, working on a branch |
@@ -29,6 +29,12 @@ Planned: Hard (`push`, `pull`, `stash`, `blame`), Extra hard (`revert`,
 
 ## How it teaches
 
+- **One step at a time.** Each step says what to do, why, and where to look. First
+  you are shown a move, then it is your turn. Stuck? The game points at the next
+  move.
+
+  ![The corner shop, with step 1 of 9 next to it: turn off the sign](docs/step.png)
+
 - **A branch is a scale model.** Make a mess in the copy, and the real house
   sleeps on.
 
@@ -37,12 +43,12 @@ Planned: Hard (`push`, `pull`, `stash`, `blame`), Extra hard (`revert`,
 - **A conflict is two people with two answers.** You read both and decide. Yours
   is not always the right one.
 
-  ![A jewellery shop, with three files that each show the guard's version and yours](docs/conflict.png)
+  ![A jewellery shop, with and a question about one file, with the guard's answer and yours](docs/conflict.png)
 
-- **Help fades.** A new command is a button. In later heists you fill in the
+- **Help fades.** A new command is a button. Once you know it, you fill in the
   missing word. After a win you can play again and type everything.
-- **Mistakes are the lesson.** Every wrong turn has its own ending, and you
-  always get another try.
+- **Mistakes are explained.** You can only get caught when it is your turn. Then
+  the game says what gave you away, and takes you back to just before it.
 
 ## Run it on your computer
 
@@ -73,10 +79,10 @@ and no image files in the game.
 ```text
 src/
   git.js        a small Git that runs in memory
-  heists/       the story and rules of each heist, one file per level
+  heists/       the steps and story of each heist, one file per level
   art/          characters and scenes, one file per level
-  game.js       joins a heist to the Git engine
-  main.js       the page, the branch map and input
+  game.js       which step you are on, and what you can do there
+  main.js       the page: picture, step card, tables and input
   sound.js      sound effects
 test/
   heists.test.js     plays every heist, wrong turns included
@@ -89,7 +95,8 @@ test/
    picture only changes when something is committed.
 2. Add the heist to its level in `src/heists/`. The comment at the top of
    `src/heists/index.js` explains every field.
-3. Play it in `test/heists.test.js`, including the ways to get caught.
+3. Run `npm test`. It follows your steps to the end, and then tries to get lost
+   on the way. Add a test for every way to get caught.
 
 For a new level, add a file next to `easy.js` and list it in `LEVELS`. The front
 page and the links follow by themselves.

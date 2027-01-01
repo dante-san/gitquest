@@ -228,7 +228,7 @@ function bakery(S, w, o) {
     R(366, 346, 14, 68, '#5a2812') +
     R(520, 346, 14, 68, '#5a2812');
   if (!o.won) s += G(466, 312, cake, 1);
-  if (!o.caught) s += mix ? G(338, 440, bob(baker), -1) : G(362, 440, bob(baker));
+  if (!o.caught) s += mix ? G(222, 446, bob(baker), -1) : G(362, 440, bob(baker));
   if (wet) {
     s += `<g class="rain">`;
     for (let i = 0; i < 60; i++)

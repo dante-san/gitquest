@@ -371,8 +371,8 @@ export default [
           m ? 'For real.' : 'Your half works, in your copy. Time to bring it to the real museum.',
         ],
       }[g];
-      if (r.v == 'commit') return say(S, gm[0], gm[1]);
-      if (r.v == 'merge') {
+      if (r.v == 'commit' && !r.merged) return say(S, gm[0], gm[1]);
+      if (r.v == 'merge' || r.merged) {
         if (r.same) return say(S, 'Nothing new.', 'That half is already in here.');
         if (m && w.lasers == 'off' && g != 'sleep') {
           S.bad = 1;
@@ -467,31 +467,7 @@ export default [
         'It works in your copy: no patrol, door unlocked, case open. All you have to do is bring it into the real shop. Easy.',
       );
     },
-    edit(S) {
-      const F = Object.values(S.conf.f),
-        n = F.filter((x) => x.pick == null).length;
-      say(
-        S,
-        n ? `${n} left to settle.` : 'All settled.',
-        n
-          ? 'Read both versions. Yours is not always the right one.'
-          : 'Tell Git you are happy with these, then save.',
-      );
-    },
     git(S) {
-      const C = S.conf;
-      if (C) {
-        const F = Object.values(C.f),
-          A = [];
-        if (F.every((x) => x.added))
-          A.push({
-            c: 'git commit -m "Merge plan"',
-            l: S.on == 'main' ? 'Save the merge, and the real shop obeys' : 'Save the merge in your copy',
-          });
-        else if (F.every((x) => x.pick != null)) A.push({ c: 'git add .', l: 'Mark them all as settled' });
-        A.push({ c: 'git merge --abort', l: 'Call it off for now', alt: 1 });
-        return A;
-      }
       if (S.on != 'main') return [{ c: 'git switch main', l: 'Go to the real shop' }];
       const A = [];
       if (!isAnc(S, S.br.plan, S.br.main))
@@ -599,7 +575,7 @@ export default [
           'He puts it all back. Your copy is how it was before you settled things, so think about that last choice.',
         );
       } else if (S.bad) {
-        S.br.main = S.back;
+        S.br.main = S.back.id;
         const b = S.cback;
         S.on = 'main';
         S.conf = b.conf;

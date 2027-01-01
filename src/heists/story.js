@@ -19,9 +19,10 @@ const say = (S, t, m) => {
     say(S, t, m);
   };
 const undo = (S, clean) => {
-  S.br.main = S.back;
-  if (S.on == 'main') {
-    if (clean) goTo(S, S.br.main);
+  const { b, id } = S.back;
+  S.br[b] = id;
+  if (S.on == b) {
+    if (clean) goTo(S, id);
     else S.idx = { ...hd(S).w };
   }
 }; // the owner puts it back

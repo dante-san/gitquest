@@ -2,7 +2,8 @@
 // story change that makes a heist impossible to finish fails here.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { fresh, actions, run } from '../src/game.js';
+import { fresh, actions, run, choices, settle } from '../src/game.js';
+import { hd, hist, unst } from '../src/git.js';
 import { HEISTS } from '../src/heists/index.js';
 
 const open = (name) => fresh(HEISTS.findIndex((h) => h.n === name));
@@ -21,9 +22,11 @@ const play = (S, ...steps) => {
     } else if (file) {
       const [, k, v] = file;
       assert.ok(k in S.w, `no file called ${k}`);
-      if (S.conf) Object.assign(S.conf.f[k], { pick: v, added: 0 });
-      S.w[k] = v;
-      S.J.edit(S, k);
+      if (S.conf) settle(S, k, v);
+      else {
+        S.w[k] = v;
+        S.J.edit(S, k);
+      }
     } else {
       const a = actions(S).find((a) => !a.c && a.l.includes(s));
       assert.ok(a, `"${s}" is not offered after "${S.t}"`);
@@ -133,4 +136,104 @@ test('every heist can draw itself on every step of its history', () => {
     const S = fresh(j);
     for (const c of Object.values(S.all)) assert.match(h.scene(S, c.w, {}), /^<svg[\s\S]*<\/svg>$/);
   });
+});
+
+test('the museum: a conflict you cause yourself can be settled', () => {
+  const S = play(open('The museum'), 'git branch', 'git switch -c guard', 'radio=lullaby', 'heating=warm');
+  play(S, 'coffee=off', 'git commit -am "sleepy"', 'git switch main', 'radio=rock', 'git commit -am "dance"');
+  play(S, 'git merge guard');
+  assert.deepEqual(
+    choices(S, 'radio').map((c) => c[1]),
+    ['rock', 'lullaby'],
+  );
+  play(S, 'radio=lullaby', 'git add .', 'git commit -m "settled"', 'git merge lasers', 'Take');
+  won(S);
+});
+
+test('getting caught on a branch of your own in an Easy heist', () => {
+  const S = play(
+    open('The corner shop'),
+    'git switch -c mine',
+    'door=unlocked',
+    'git commit -am "door"',
+    '! Clunk',
+    'Hide',
+  );
+  assert.equal(S.on, 'mine');
+  assert.equal(hd(S).w.door, 'locked');
+});
+
+// Presses, changes and types things at random. Nothing may crash, and there
+// must always be something left to do.
+test('a player who tries everything never gets stuck', () => {
+  let seed = 7;
+  const pick = (list) => {
+    seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0;
+    return list[Math.floor((seed / 2 ** 32) * list.length)];
+  };
+  const typed = (S) => {
+    const file = pick(Object.keys(S.w)) + '.txt';
+    const branch = pick([...Object.keys(S.br), 'mine', 'other']);
+    return pick([
+      'git status',
+      'git add .',
+      'git add ' + file,
+      'git commit -m "x"',
+      'git commit -am "x"',
+      'git diff',
+      'git log',
+      'git restore ' + file,
+      'git restore --staged ' + file,
+      'git reset --hard HEAD~1',
+      'git reset --hard HEAD',
+      'git branch',
+      'git branch ' + branch,
+      'git switch ' + branch,
+      'git switch -c ' + branch,
+      'git merge ' + branch,
+      'git merge --abort',
+      'git dance',
+    ]);
+  };
+  const wins = new Set();
+  for (let game = 0; game < 1200; game++) {
+    const S = fresh(game % HEISTS.length);
+    const typing = game % 3 === 0;
+    const trail = [];
+    try {
+      for (let n = 0; n < 70 && S.st !== 'won'; n++) {
+        const offered = actions(S);
+        const moves = offered.map((a) => () => (trail.push(a.c || a.l), a.c ? run(S, a.c) : a.f()));
+        if (S.conf)
+          for (const k of Object.keys(S.conf.f))
+            for (const [, v] of choices(S, k)) moves.push(() => (trail.push(`${k}=${v}`), settle(S, k, v)));
+        else if (S.st === 'play' && S.ph !== 1)
+          for (const [k, values] of Object.entries(S.J.opts))
+            for (const v of values)
+              if (v !== S.w[k])
+                moves.push(() => {
+                  trail.push(`${k}=${v}`);
+                  S.w[k] = v;
+                  if (S.dif) S.dif = unst(S).map((k) => [k, S.idx[k], S.w[k]]);
+                  S.J.edit(S, k);
+                });
+        if (typing && S.st !== 'caught' && S.ph !== 1)
+          for (let i = 0; i < 3; i++) moves.push(() => (trail.push(typed(S)), run(S, trail.at(-1))));
+        // the alarm shows a way back next to each earlier save
+        if (S.st === 'alarm')
+          for (const c of hist(S).slice(1, 4))
+            moves.push(() => (trail.push('reset ' + c.id), run(S, 'git reset --hard ' + c.id)));
+        assert.ok(moves.length, 'nothing left to do');
+        pick(moves)();
+        assert.ok(S.t, 'no message');
+        for (const id of Object.values(S.br)) S.J.scene(S, S.all[id].w, {});
+        S.J.scene(S, hd(S).w, { caught: S.st === 'caught', won: S.st === 'won', inside: S.ins });
+      }
+    } catch (e) {
+      e.message += `\nin ${S.J.n}, game ${game}: ${trail.slice(-12).join(' ; ')}`;
+      throw e;
+    }
+    if (S.st === 'won') wins.add(S.J.n);
+  }
+  assert.deepEqual([...wins].sort(), HEISTS.map((h) => h.n).sort());
 });

@@ -16,6 +16,8 @@ const IDS =
 const hd = (S) => S.all[S.br[S.on]],
   keys = (S) => Object.keys(S.w),
   f = (k) => k + '.txt';
+// the list runs out after 20 saves, so later ones get a number as well
+const newId = (S) => IDS[S.k++ % IDS.length] + (S.k > IDS.length ? S.k : '');
 const unst = (S) => keys(S).filter((k) => S.w[k] !== S.idx[k]),
   stg = (S) => keys(S).filter((k) => S.idx[k] !== hd(S).w[k]),
   dirty = (S) => [...new Set([...unst(S), ...stg(S)])];
@@ -126,7 +128,7 @@ function git(S, l) {
           ? 'no changes added to commit. Pack them with git add first'
           : 'nothing to commit, working tree clean',
       );
-    const id = IDS[S.k++ % IDS.length] + (S.k > IDS.length ? S.k : '');
+    const id = newId(S);
     put(S, { id, m, by: 'You', w: { ...S.idx }, p: C ? [S.br[S.on], C.id] : [S.br[S.on]], b: S.on });
     S.br[S.on] = id;
     if (C) {
@@ -265,7 +267,7 @@ function git(S, l) {
         { conf: 1 },
       );
     }
-    const nid = IDS[S.k++ % IDS.length];
+    const nid = newId(S);
     put(S, { id: nid, m: `Merge ${b}`, by: 'You', w, p: [me, id], b: S.on });
     S.br[S.on] = nid;
     return yes('Merge made.', { from: b });

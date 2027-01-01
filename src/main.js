@@ -6,7 +6,7 @@ import { esc, ln, sym, hero } from './art/parts.js';
 import { model } from './art/medium.js';
 import { hd, keys, f, unst, stg, anc, hist } from './git.js';
 import { LEVELS, HEISTS, SOON } from './heists/index.js';
-import { fresh, actions, run } from './game.js';
+import { fresh, actions, run, choices, settle } from './game.js';
 import { play, toggle } from './sound.js';
 
 const $ = (i) => document.getElementById(i);
@@ -155,12 +155,14 @@ function draw() {
   };
   const crow = (k) => {
     const c = S.conf.f[k];
-    return `<li class="${c.added ? 'pk' : 'ch'}"><div class="v mk"><small>${f(k)}${c.added ? ', settled' : ''}</small>${c.pick == null ? `<i>&lt;&lt;&lt;&lt;&lt;&lt;&lt; HEAD</i><i class="his">${k}: ${esc(c.ours)}</i><i>=======</i><i class="mine">${k}: ${esc(c.theirs)}</i><i>&gt;&gt;&gt;&gt;&gt;&gt;&gt; ${S.conf.b}</i>` : `<i class="add">${k}: ${esc(c.pick)}</i>`}<small>${esc(J.tip[k])}</small></div><div class="do three">${J.picks(
-      k,
-      c,
+    return `<li class="${c.added ? 'pk' : 'ch'}"><div class="v mk"><small>${f(k)}${c.added ? ', settled' : ''}</small>${c.pick == null ? `<i>&lt;&lt;&lt;&lt;&lt;&lt;&lt; HEAD</i><i class="his">${k}: ${esc(c.ours)}</i><i>=======</i><i class="mine">${k}: ${esc(c.theirs)}</i><i>&gt;&gt;&gt;&gt;&gt;&gt;&gt; ${S.conf.b}</i>` : `<i class="add">${k}: ${esc(c.pick)}</i>`}${J.tip ? `<small>${esc(J.tip[k])}</small>` : ''}</div><div class="do three">${choices(
       S,
+      k,
     )
-      .map(([n, v]) => `<button data-p="${k}" data-v="${esc(v)}" aria-pressed="${c.pick == v}">${n}</button>`)
+      .map(
+        ([n, v]) =>
+          `<button data-p="${k}" data-v="${esc(v)}" aria-pressed="${c.pick == v}">${esc(n)}</button>`,
+      )
       .join('')}</div></li>`;
   };
   const g = A.filter((a) => a.c && !a.k),
@@ -263,13 +265,9 @@ $('g').addEventListener('click', (e) => {
     return after(1);
   }
   if (b.dataset.p) {
-    const { p: k, v } = b.dataset,
-      c = S.conf.f[k];
-    c.pick = v;
-    c.added = 0;
-    S.w[k] = v;
+    const { p: k, v } = b.dataset;
+    settle(S, k, v);
     S.fx = 'click';
-    S.J.edit(S, k);
     draw();
     $('g').querySelector(`[data-p="${k}"][aria-pressed=true]`)?.focus({ preventScroll: true });
     return;

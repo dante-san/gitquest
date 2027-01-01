@@ -14,6 +14,8 @@
 //   again(S)   after being caught
 //   scene      draw it (see src/art)
 //   real       what the commands are for in real work, shown after a win
+//   picks, tip optional: its own buttons and advice for a merge conflict.
+//              Without them the game shows a plain choice between the two
 // `med` turns on the branch view and map. `pre: 1` hides the branches until
 // `git branch` has been run. `pre: 2` means the heist opens on a branch.
 

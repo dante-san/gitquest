@@ -1,23 +1,41 @@
 <!doctype html>
 <html lang="en">
-<head>
-<meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>The Heist - a GitQuest game</title>
-<meta name="description" content="You are a thief who can control time. Six heists that teach you Git while you play.">
-<link rel="icon" type="image/svg+xml" href="/gem.svg">
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bowlby+One&family=JetBrains+Mono:wght@500;700&family=Karla:wght@400;600;700&display=swap">
-</head>
-<body>
-<main id="hub">
-<header class="hero" id="hero"></header>
-<div class="in"><div class="jobs" id="jobs"></div>
-<p class="foot">Every command here is real Git, in a simplified version that runs inside the game. One shortcut: it uses <code>commit -am</code> so you can skip <code>git add</code>, which a brand new file would need in a real project.</p></div>
-</main>
-<main id="play" class="in" hidden>
-<div class="bar"><h2 id="jt"></h2><a href="#hideout">All jobs</a><button id="again">Restart job</button><button id="snd">Sound on</button></div>
-<div class="game" id="g"></div>
-</main>
-<script type="module" src="/src/main.js"></script>
-</body>
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>The Heist - a GitQuest game</title>
+    <meta
+      name="description"
+      content="Every building runs on code, and you are a coder with sticky fingers. Learn Git by breaking in."
+    />
+    <link rel="icon" type="image/svg+xml" href="/gem.svg" />
+    <link
+      rel="stylesheet"
+      href="https://fonts.googleapis.com/css2?family=Bowlby+One&family=JetBrains+Mono:wght@500;700&family=Karla:wght@400;600;700&display=swap"
+    />
+  </head>
+  <body>
+    <main id="hub">
+      <header class="hero" id="hero"></header>
+      <div class="in">
+        <div id="levels"></div>
+        <section class="lv">
+          <h2>Coming after this</h2>
+          <div class="soon" id="soon"></div>
+        </section>
+        <p class="foot">
+          Every command here is real Git, in a simplified version that runs inside the game. Nothing touches
+          the files on your computer.
+        </p>
+      </div>
+    </main>
+    <main id="play" class="in" hidden>
+      <div class="bar">
+        <h2 id="jt"></h2>
+        <a href="#hideout">All heists</a><button id="again">Restart</button><button id="snd">Sound on</button>
+      </div>
+      <div class="game" id="g"></div>
+    </main>
+    <script type="module" src="/src/main.js"></script>
+  </body>
 </html>

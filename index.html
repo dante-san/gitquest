@@ -1,20 +1,26 @@
 <!doctype html>
-<html lang="en">
+<html lang="en" data-theme="dark">
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>The Heist - a GitQuest game</title>
     <meta
       name="description"
-      content="Every building runs on code, and you are a coder with sticky fingers. Learn Git by breaking in."
+      content="Six buildings, one night, and everything runs on Git. Learn it by logging in and typing real commands."
     />
     <link rel="icon" type="image/svg+xml" href="/gitquest/gem.svg" />
     <link
       rel="stylesheet"
       href="https://fonts.googleapis.com/css2?family=Bowlby+One&family=JetBrains+Mono:wght@500;700&family=Karla:wght@400;600;700&display=swap"
     />
-    <script type="module" crossorigin src="/gitquest/assets/index-DWeiBRuf.js"></script>
-    <link rel="stylesheet" crossorigin href="/gitquest/assets/index-BZIUe0Et.css">
+    <script>
+      // before the first paint, so the page never flashes in the wrong colours
+      try {
+        document.documentElement.dataset.theme = localStorage.getItem('gitquest-theme') || 'dark';
+      } catch {}
+    </script>
+    <script type="module" crossorigin src="/gitquest/assets/index-DVHCs6YV.js"></script>
+    <link rel="stylesheet" crossorigin href="/gitquest/assets/index-CXKTCaQD.css">
   </head>
   <body>
     <main id="hub">
@@ -27,16 +33,55 @@
         </section>
         <p class="foot">
           Every command here is real Git, in a simplified version that runs inside the game. Nothing touches
-          the files on your computer.
+          the files on your computer. <button class="theme"></button>
         </p>
       </div>
     </main>
     <main id="play" class="in" hidden>
       <div class="bar">
-        <h2 id="jt"></h2>
-        <a href="#hideout">All heists</a><button id="again">Restart</button><button id="snd">Sound on</button>
+        <h1 id="jt"></h1>
+        <a href="#hideout">All heists</a><button id="again">Restart</button><button class="theme"></button
+        ><button id="snd">Sound off</button>
       </div>
-      <div class="game" id="g"></div>
+      <div class="game">
+        <div class="stage" id="stage"></div>
+        <div class="desk" id="desk">
+          <section class="card" id="card" aria-label="What to do"></section>
+          <section class="term" id="term" aria-label="Terminal">
+            <div id="log" aria-live="polite"></div>
+            <form id="line">
+              <label for="cmd" id="prompt"></label>
+              <input
+                id="cmd"
+                autocomplete="off"
+                autocapitalize="none"
+                autocorrect="off"
+                spellcheck="false"
+                enterkeyhint="send"
+                aria-label="Type a command"
+              />
+            </form>
+          </section>
+          <form class="term" id="ed" aria-label="Text editor" hidden>
+            <header id="edname"></header>
+            <textarea
+              id="edtext"
+              rows="7"
+              autocomplete="off"
+              autocapitalize="none"
+              autocorrect="off"
+              spellcheck="false"
+              aria-label="File contents"
+            ></textarea>
+            <p id="ederr" role="alert"></p>
+            <div>
+              <button>Save file <kbd>Ctrl S</kbd></button
+              ><button type="button" id="edclose">Close <kbd>Esc</kbd></button>
+            </div>
+          </form>
+        </div>
+        <div class="more" id="more"></div>
+      </div>
     </main>
   </body>
 </html>

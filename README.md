@@ -1,34 +1,48 @@
-# GitQuest
+# GitQuest: The Heist
 
-GitQuest is a small web app to practice Git concepts through visual exercises.
-You run Git commands in a terminal and see how the commit graph changes in real time.
+You are a thief who can control time. Six heists, and you will get caught.
+Along the way you learn Git, because Git is your superpower.
 
-The goal of each level is to make the **current repository graph match the target graph**.
+**Play:** https://dante-san.github.io/gitquest/
 
-## What it helps with
+## The jobs
 
-* Understanding commits and history
-* Creating and switching branches
-* Seeing how merges affect the graph
-* Learning how `HEAD` moves
+| Job | What you pick up |
+| --- | --- |
+| The safe | `commit`, `reset --hard` |
+| The museum | `switch`, `merge`, conflicts |
+| The gala | `stash` |
+| The getaway | `log`, `show`, `revert` |
+| The bank | `push`, `pull` |
+| The casino | typing the commands yourself |
 
-## How it works
+A new command starts as a button. In later jobs you fill in the missing word,
+and in the casino you type everything.
 
-1. Read the instructions for the level
-2. Run Git commands in the terminal
-3. Watch the graph update
-4. Match the current graph with the target graph
-
-## Run locally
+## Run it
 
 ```bash
 npm install
 npm run dev
 ```
 
-Then open the local server in your browser.
+`npm test` plays every job to the end without a browser.
+`npm run deploy` tests, builds and publishes to GitHub Pages.
 
-## Notes
+## The code
 
-This project is meant for learning and experimentation.
-If something looks wrong in the graph, refresh the level and try again.
+Plain JavaScript and SVG, built with Vite.
+
+- `src/git.js`: a small Git that runs in memory
+- `src/jobs.js`: the six jobs, their rules and their story
+- `src/game.js`: joins a job to the Git engine
+- `src/art.js`: every character and scene
+- `src/main.js`: the page, the timeline drawing and input
+- `src/sound.js`: sound effects
+
+To add a job, add an entry to `JOBS` in `src/jobs.js`, a scene in `src/art.js`
+and a playthrough in `test/jobs.test.js`. The job count is also fixed in a few
+places in `src/main.js`.
+
+The Git inside the game is simplified. It uses `commit -am`, so you never need
+`git add`, and it is not connected to real files.

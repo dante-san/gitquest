@@ -1,194 +1,235 @@
-// Runs a heist: which step the player is on, what they can press now, and what a
-// Git command does. No page here, so the tests can play without a browser.
+// Runs a heist: which step the player is on, what the card says, and what
+// happens after every line they type. No page here, so the tests can play.
 
-import { git, hist, hd, unst, dirty } from './git.js';
+import { hd, dirty, f } from './git.js';
+import { shell, text, line, parse, prompt } from './shell.js';
+import { MANUAL, entry } from './manual.js';
 import { HEISTS } from './heists/index.js';
-import { say, undo } from './heists/story.js';
+import { say, undo, win, mine } from './heists/story.js';
 
 const val = (x, S) => (typeof x === 'function' ? x(S) : x);
 
 // st: brief (the goal), play, alarm (must undo now), caught, won
-const fresh = (j, type) => {
+// mem: playing again from memory, without new-command boxes or a notebook
+const fresh = (j, mem) => {
   const S = {
     j,
-    type: type ? 1 : 0,
+    mem: mem ? 1 : 0,
     k: 0,
     st: 'brief',
     step: 0,
     n: 0,
     log: [],
+    lines: [],
     show: 0,
-    miss: {},
-    used: {},
-    filled: {},
+    miss: 0,
+    ed: null,
   };
   Object.defineProperty(S, 'J', { value: HEISTS[j] });
-  say(S, '', '');
+  say(S, '');
   S.J.start(S);
   return S;
 };
 const begin = (S) => {
   S.st = 'play';
-  advance(S);
 };
 
+const last = (S) => S.step === S.J.steps.length - 1;
 function advance(S) {
   if (S.st !== 'play' && S.st !== 'alarm') return;
-  const { steps } = S.J;
-  while (S.step < steps.length - 1 && steps[S.step].done(S)) {
+  // something that was done is undone again, so go back to that step
+  const lost = S.conf ? -1 : S.J.steps.findIndex((s, i) => i < S.step && s.keep && !s.done(S));
+  if (lost >= 0) S.step = lost;
+  while (!last(S) && S.in && S.J.steps[S.step].done(S)) {
     S.step++;
-    S.show = 0;
-    S.miss = {};
+    S.show = S.miss = 0;
   }
 }
 
-// What the player sees now: title, text, goals, and controls. A control is
-//   { k, vs }      a switch for one file        { c, l }  a Git command
-//   { row, ... }   one change to keep or undo   { a, f }  something to do in the room
-//   { pick }       a conflict in one file
-// `best` is the control to point at when the player asks for help.
+/* ---------- the card ---------- */
+
+// What the player sees now: title, text, marker, checklist, new commands.
+// `best` is the next good move, used for hints (and by the tests):
+//   { c: a command }   or   { k: a file, v: what it should say }
 function view(S) {
   const step = S.J.steps[S.step];
-  if (S.st === 'alarm' && !step.alarm) {
-    const back = { c: 'git reset --hard ' + hist(S)[1].id, l: 'Jump back to the save before' };
+  if (S.st === 'alarm' && !step.alarm)
     return {
       t: 'Wrong one. Undo it, quickly!',
       m: 'You know how: jump back to the save before this one.',
-      controls: [back],
-      best: back,
+      best: { c: S.conf ? 'git merge --abort' : 'git reset --hard ' + (hd(S).p[0] || 'HEAD') },
     };
-  }
-  if (S.blocked && dirty(S).length) {
-    const clean = { c: 'git reset --hard HEAD', l: 'Drop the unsaved changes' };
+  if (S.blocked && dirty(S).length)
     return {
       t: 'You have unsaved changes',
-      m: "Git stopped, because going on would overwrite them. You don't need them here, so go back to your last save.",
-      controls: [clean],
-      best: clean,
+      m: "Git stopped, because going on would overwrite them. You don't need them here. Jump back to your last save, which is called HEAD.",
+      best: { c: 'git reset --hard HEAD' },
     };
-  }
   if (S.conf && !step.conflict) return conflict(S);
-  const away = step.on === 'main' ? S.on !== 'main' : step.on === 'copy' && S.on === 'main';
+  const away = S.in && (step.on === 'main' ? S.on !== 'main' : step.on === 'copy' && S.on !== mine(S));
   if (away) {
-    const b =
-      step.on === 'main'
-        ? 'main'
-        : Object.keys(S.br).find((b) => b !== 'main' && !(S.J.others || []).includes(b));
-    const go = { c: 'git switch ' + b, l: 'Go there' };
+    const b = step.on === 'main' ? 'main' : mine(S);
     return {
-      t: 'You are in the wrong place',
-      m: `This step happens in ${b}, and you are in ${S.on}.`,
-      controls: [go],
-      best: go,
+      t: 'You are on the wrong branch',
+      m: `This has to happen on ${b}, and you are on ${S.on}.`,
+      best: { c: 'git switch ' + b },
     };
   }
-  const controls = val(step.now, S);
   return {
     t: val(step.t, S),
     m: val(step.m, S),
-    at: val(step.at, S),
+    at: step.at,
     goals: val(step.goals, S),
-    controls,
-    best: step.best ? step.best(S) : controls[0],
-    free: step.free,
+    best: step.best(S),
+    teach: S.mem ? [] : step.teach || [],
   };
 }
 
-// A conflict the heist did not plan, which can only happen when typing.
+// a conflict the heist did not plan
 function conflict(S) {
   const files = Object.entries(S.conf.f);
-  const open = files.filter(([, x]) => x.pick == null).map(([k]) => ({ pick: k }));
-  const abort = { c: 'git merge --abort', l: 'Call the merge off' };
-  const finish = files.every(([, x]) => x.added)
-    ? { c: `git commit -m "Merge ${S.conf.b}"`, l: 'Finish the merge' }
-    : { c: 'git add .', l: 'Mark them as settled' };
-  const controls = open.length ? [...files.map(([k]) => ({ pick: k })), abort] : [finish, abort];
+  const open = files.find(([, x]) => x.pick == null);
   return {
     t: 'Two answers to one question',
-    m: `The same file was changed in ${S.on} and in ${S.conf.b}, and Git won't guess which one you meant. You decide.`,
-    controls,
-    best: open[0] || finish,
+    m: `${files.map(([k]) => f(k)).join(' and ')} changed on ${S.on} and on ${S.conf.b}, and Git won't guess which one you meant. Open it, keep the line you want, then add and commit. Or call it off.`,
+    best: open
+      ? { k: open[0], v: open[1].ours }
+      : files.every(([, x]) => x.added)
+        ? { c: `git commit -m "Merge ${S.conf.b}"` }
+        : { c: 'git add .' },
   };
 }
 
-// the answers offered for one file in a conflict: [label, value]
-const choices = (S, k) => {
-  const c = S.conf.f[k];
-  return S.J.picks
-    ? S.J.picks(k, c, S)
-    : [
-        [`Keep ${S.on}`, c.ours],
-        [`Keep ${S.conf.b}`, c.theirs],
-      ];
+// The two hints for the next move: first how, then exactly what to type.
+// A command that is new on this card is already explained, so skip the first.
+function hint(S, V) {
+  const b = V.best;
+  if (S.ed) {
+    const k = b.k;
+    if (k !== S.ed.k) return [`You don't need ${f(S.ed.k)} for this step. Close it again.`];
+    return [
+      S.conf?.f[k]
+        ? `Delete every line except this, then save:\n${line(S, k, b.v)}`
+        : `Change the line to this, then save:\n${line(S, k, b.v)}`,
+    ];
+  }
+  const c = b.c || `nano ${f(b.k)}`;
+  if (!entry(c)) return [`Any word will do:\n${c}`];
+  const [how, what] = MANUAL[entry(c)];
+  const exact = `Type this:\n${c}${/commit/.test(c) ? '\nThe note can be anything you like.' : ''}${b.k ? `\nThen make it say: ${line(S, b.k, b.v).replaceAll('\n', ' ')}` : ''}`;
+  return V.teach?.includes(entry(c)) ? [exact] : [`${what}\n${how}`, exact];
+}
+
+// every command taught so far, for the notebook
+const learned = (S) => {
+  const all = [...HEISTS.slice(0, S.j).flatMap((h) => h.steps), ...S.J.steps.slice(0, S.step)];
+  return [...new Set(all.flatMap((s) => s.teach || []))];
 };
-function settle(S, k, v) {
-  Object.assign(S.conf.f[k], { pick: v, added: 0 });
-  S.w[k] = v;
-  say(S, 'Settled.', `${k}.txt now says: ${v}`);
-  advance(S);
-}
 
-// change a file on the laptop
-function change(S, k, v) {
-  if (S.w[k] === v) return;
-  S.w[k] = v;
-  say(S, 'Changed, on your laptop only.', `The ${S.J.place} hasn't noticed yet.`);
-  S.J.edit?.(S, k, v);
-  advance(S);
-}
-
-function doIt(S, c) {
-  say(S, '', '');
-  c.f(S);
-  advance(S);
-}
+/* ---------- typing ---------- */
 
 const RESULT = {
-  add: ['Ready to save.', ''],
-  restore: ['Put back.', ''],
-  reset: ['You jumped back.', ''],
-  branch: ['Those are all your branches.', ''],
+  add: ['Ready to save.'],
+  restore: ['Put back.'],
+  reset: ['You jumped back.'],
 };
-function run(S, c) {
-  const b = S.on,
-    id = S.br[b],
-    r = git(S, c);
+function afterGit(S, r, b, id) {
   if (S.br[b] !== id) S.back = { b, id }; // so the owner can put it back
-  S.log.push({ c, o: r.o });
-  S.miss = {};
   S.blocked = !r.ok && /overwritten/.test(r.o);
-  if (!r.ok) {
-    S.show = 1;
-    return say(
-      S,
-      'Git says no.',
-      r.o.charAt(0).toUpperCase() + r.o.slice(1) + (/[.?!"]$/.test(r.o) ? '' : '.'),
-      'bad',
-    );
-  }
-  S.used[r.v] = (S.used[r.v] || 0) + 1;
+  if (!r.ok) return;
+  if (S.on !== 'main' && !S.J.others?.includes(S.on)) S.own = S.on;
   S.fx = { commit: 'save', reset: 'rewind', merge: r.conf ? 'alarm' : 'join' }[r.v] || 'tap';
-  say(S, ...(RESULT[r.v] || ['', '']));
-  if (r.v === 'switch') say(S, `You are in ${S.on} now.`, '');
+  say(S, ...(RESULT[r.v] || ['']));
+  if (r.v === 'switch') say(S, `You are on ${S.on} now.`);
   if (r.abort) say(S, 'As if nothing happened.', 'Calling a merge off is always allowed.');
   S.J.on?.(S, r);
+}
+
+const answer = (S) => ({ t: S.t, m: S.m, tone: S.tone });
+function type(S, raw) {
+  if (!raw.trim()) return;
+  const entry = { p: prompt(S), c: raw.trim() };
+  S.lines.push(entry.c);
+  say(S, '');
+  if (S.ph) {
+    // the cat is on the keyboard, so nothing else gets through
+    S.J.shoo(S);
+    S.log.push({ ...entry, ...answer(S) });
+    return advance(S);
+  }
+  const b = S.on,
+    id = S.br[b],
+    x = shell(S, raw);
+  S.fx = x.fx || 'tap';
+  if (x.clear) return void (S.log = []);
+  if (x.r) afterGit(S, x.r, b, id);
+  if (x.exit) {
+    if (last(S) && !S.conf && S.on === 'main') win(S, ...S.J.win);
+    else say(S, 'Not yet.', `You can't take anything yet. Finish the step on the card first.`, 'note');
+  }
+  if (x.bad && ++S.miss > 1) S.show = Math.max(S.show, 1);
+  S.log.push({ ...entry, o: x.o, bad: x.bad, ...answer(S) });
+  if (x.open) S.ed = { k: x.open, text: text(S, x.open), err: '' };
+  if (x.write) {
+    S.ed = { k: x.write, text: '', err: '' };
+    if (!save(S, x.body)) {
+      S.log.push({ o: S.ed.err, bad: 1 });
+      S.ed = null;
+    }
+  }
   advance(S);
 }
 
-// After being caught: back to the last checkpoint, with the next move shown.
+// save the open file. Returns false, with S.ed.err set, if the box can't read it
+function save(S, body) {
+  const { k } = S.ed;
+  const x = parse(S, k, body);
+  if (x.err) {
+    Object.assign(S.ed, { text: body, err: x.err });
+    return false;
+  }
+  S.ed = null;
+  S.fx = 'click';
+  const c = S.conf?.f[k];
+  if (c) {
+    Object.assign(c, { pick: x.v, added: 0 });
+    S.w[k] = x.v;
+    say(S, 'Settled.', `${f(k)} has one answer again.`);
+  } else if (S.w[k] === x.v) say(S, 'Nothing changed.', `${f(k)} says the same as before.`, 'note');
+  else {
+    S.w[k] = x.v;
+    say(
+      S,
+      'The file is changed.',
+      S.told
+        ? 'Not saved in Git yet.'
+        : `The ${S.J.place} hasn't noticed: it only obeys what is saved in Git.`,
+    );
+    S.told = 1;
+    S.J.edit?.(S, k, x.v);
+  }
+  S.log.push(answer(S));
+  advance(S);
+  return true;
+}
+const close = (S) => {
+  S.ed = null;
+};
+
+// after being caught: back to the last checkpoint
 function retry(S) {
   S.st = 'play';
-  say(S, '', '');
+  say(S, '');
   if (S.J.again) S.J.again(S);
   else undo(S);
   while (S.step > 0 && !S.J.steps[S.step].checkpoint) S.step--;
+  S.log.push({
+    t: 'Nobody saw you slip away.',
+    m: `The owner put everything back. Try again.`,
+    tone: 'note',
+  });
   advance(S);
-  S.show = 1;
+  S.show = S.miss = 0;
 }
 
-// Has the player met this command before? Then, on a "your turn" step, they fill
-// in the missing word once. After that it is a button again.
-const practised = (S, verb) =>
-  (S.used[verb] || HEISTS.slice(0, S.j).some((h) => h.teach.includes(verb))) && !S.filled[verb];
-
-export { fresh, begin, view, change, settle, choices, doIt, run, retry, practised, unst, hd };
+export { fresh, begin, view, hint, learned, type, save, close, retry, hd };

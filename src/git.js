@@ -53,8 +53,13 @@ function git(S, l) {
     yes = (o, x = {}) => ({ ok: 1, v, o, ...x });
   if (t[0] !== 'git') return no(`${t[0]}: command not found. Start with "git".`);
   const file = (x) => {
-      const k = (x || '').replace(/\.txt$/, '');
+      const k = /^(.+)\.txt$/.exec(x || '')?.[1];
       return k in S.w ? k : null;
+    },
+    // "git add sign" is refused, like in real Git, but with a nudge
+    missing = (xs) => {
+      const x = xs.find((x) => file(x) == null);
+      return no(`there is no file called "${x}"` + (x in S.w ? `. Did you mean ${f(x)}?` : ''));
     },
     C = S.conf,
     find = (x) => S.br[x] || (S.all[x] && x);
@@ -86,10 +91,10 @@ function git(S, l) {
     if (!t[2]) return no('Nothing specified, nothing added.');
     const all = ['.', '-A', '--all'].includes(t[2]),
       ks = all ? [...new Set([...(C ? Object.keys(C.f) : []), ...unst(S)])] : t.slice(2).map(file);
-    if (ks.includes(null)) return no(`there is no file called "${t[2]}"`);
+    if (ks.includes(null)) return missing(t.slice(2));
     if (C) {
       const bad = ks.find((k) => C.f[k] && C.f[k].pick == null);
-      if (bad) return no(`${f(bad)} still has both versions in it. Choose one first`);
+      if (bad) return no(`${f(bad)} still has both versions in it. Open it and choose`);
       ks.forEach((k) => C.f[k] && (C.f[k].added = 1));
     }
     ks.forEach((k) => (S.idx[k] = S.w[k]));
@@ -100,7 +105,7 @@ function git(S, l) {
       a = t.slice(2).filter((x) => x != '--staged');
     if (!a.length) return no('Restore which file?');
     const ks = a[0] == '.' ? keys(S) : a.map(file);
-    if (ks.includes(null)) return no(`there is no file called "${a[0]}"`);
+    if (ks.includes(null)) return missing(a);
     ks.forEach((k) => (s ? (S.idx[k] = hd(S).w[k]) : (S.w[k] = S.idx[k])));
     return yes('', { ks, staged: s });
   }
@@ -116,6 +121,7 @@ function git(S, l) {
     if (!/\s-\w*m\b/.test(l)) return no('Say what you did: git commit -m "a short note"');
     const m = q ? (q[1] ?? q[2]) : t.slice(t.findIndex((x) => /^-\w*m$/.test(x)) + 1).join(' ');
     if (!m) return no('The note is empty.');
+    if (!q && /\s/.test(m)) return no('Put the note in "quotes", or Git takes every word for a file');
     if (C && Object.values(C.f).some((x) => !x.added))
       return no('Some files still hold both versions. Settle them, then mark them with git add');
     const was = S.idx;
@@ -125,7 +131,7 @@ function git(S, l) {
     if (!C && !ks.length)
       return no(
         unst(S).length
-          ? 'no changes added to commit. Pack them with git add first'
+          ? 'no changes added to commit. Choose them with git add first'
           : 'nothing to commit, working tree clean',
       );
     const id = newId(S);

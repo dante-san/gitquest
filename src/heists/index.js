@@ -1,28 +1,28 @@
 // The levels, in order. A heist is an object with:
-//   n, p          its name and one-line pitch
-//   place         what the building is called, such as "shop"
+//   n, p          its name, and how the trail leads here
+//   host, place   the name of its computer, and what the building is called
+//   clue          the note with the login, found in the heist before
 //   goal, intro   shown before the first step
-//   teach         the Git commands it introduces
-//   label         a plain name for each file
-//   opts          files the player can change, with their possible values
+//   teach         what you learn, for the front page
+//   files         { label, note, key, vals } for each file. See src/shell.js
+//   locked(S,k)   optional: why this file can't be edited
 //   start(S)      set up the files
-//   edit(S,k,v)   optional: react to a changed file
+//   edit(S,k,v)   optional: react to an edited file
 //   on(S,r)       react to a Git command, where r is the engine's answer
 //   again(S)      optional: put things back after being caught
-//   scene         draws it (see src/art)
-//   real          what the commands are for in real work, shown after a win
+//   scene, loot   draw it (see src/art)
+//   win, found    shown at the end. `found` leads to the next heist
 //   steps         what the player does, one at a time
 //
 // A step has:
-//   t, m          what to do, and why
+//   t, m          what to do, and why. Never the exact command
+//   teach         commands that are new here, from src/manual.js
 //   at            [x, y, label]: a marker on the picture
-//   now(S)        what can be pressed (see `view` in src/game.js)
+//   best(S)       the next good move, for hints: { c: command } or { k: file, v: value }
 //   done(S)       true when the game can move on. The last step has none
-//   free          a "your turn" step: nothing is highlighted until the player
-//                 asks for help, and known commands have a word missing
-//   best(S)       the next move to show then. Without it, the first control
 //   goals(S)      a checklist: [text, done]
-//   on            'main' or 'copy': the branch it happens in
+//   on            'main' or 'copy': the branch it happens on
+//   keep          has to stay done. If it is undone later, the card comes back to it
 //   checkpoint    being caught later brings the player back here
 //
 // `med` shows branches, `map` draws them, `quick` hides the staging column.

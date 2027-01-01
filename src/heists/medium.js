@@ -1,13 +1,16 @@
 // Medium: practise on a branch, join two plans, settle a conflict.
 
-import { hd, unst, put, isAnc, goTo } from '../git.js';
-import { say, caught, win, undo, begin, commitAll, towards, has } from './story.js';
+import { hd, put, isAnc, goTo } from '../git.js';
+import { say, caught, undo, begin, towards, has, mine, login, leave } from './story.js';
 import { G, gem } from '../art/parts.js';
 import { J4, J5, trophy, house, museum, tiara, jewels } from '../art/medium.js';
 
+// does the plan work, on the player's branch or already for real?
+const ready = (S, plan) => [mine(S), 'main'].some((b) => has(S.all[S.br[b]]?.w || {}, plan));
 const merged = (S, b) => !!S.br[b] && isAnc(S, S.br[b], S.br.main);
-const mine = (S) => Object.keys(S.br).find((b) => b !== 'main' && !(S.J.others || []).includes(b));
-const switches = (S, ks) => [...ks.map((k) => ({ k })), ...(unst(S).length ? [commitAll(S)] : [])];
+
+// merge the player's branch, or repair main by hand if that is already in
+const bring = (S, plan) => (merged(S, mine(S)) ? towards(S, plan, 1) : { c: 'git merge ' + mine(S) });
 
 const PLAN = { robot: 'dock', feeder: 'drop', lights: 'off', window: 'open' };
 const planGoals = (S) => {
@@ -21,21 +24,37 @@ const planGoals = (S) => {
 };
 const townhouse = {
   n: 'The townhouse',
-  p: 'Practise on a copy before you wake the dog.',
+  p: 'The safe belongs to this house. So does the dog.',
+  host: 'townhouse',
   place: 'house',
   med: 1,
-  goal: 'Take the trophy without waking the dog or the owner.',
+  goal: 'Take the golden trophy without waking the dog or Mr Vane.',
+  clue: 'The back of the photo: "Home. Townhouse, Hill Street 12." A box named after the house, as always.',
   intro:
-    "A very big dog sleeps right in front of it, and you don't know what sets him off. So you will make a copy of the house and try things there first. In Git, a copy like that is called a branch.",
-  teach: ['switch'],
+    "An enormous dog sleeps right in front of the trophy, and you don't know what sets him off. So you won't try anything in the real house. You make a copy and practise there. In Git, a copy like that is called a branch. Only the branch called main runs in the real house.",
+  teach: 'switch, merge',
   loot: G(0, 34, trophy, 1),
   scene: house,
-  label: { robot: 'Robot vacuum', feeder: 'Dog food machine', lights: 'Hall lights', window: 'Window' },
-  opts: {
-    robot: ['dock', 'clean'],
-    feeder: ['full', 'drop'],
-    lights: ['on', 'off'],
-    window: ['locked', 'open'],
+  files: {
+    robot: {
+      label: 'The robot vacuum',
+      note: 'Robot vacuum: dock or clean',
+      key: 'mode',
+      vals: ['dock', 'clean'],
+    },
+    feeder: {
+      label: 'The dog feeder',
+      note: 'Dog food machine in the kitchen: full or drop',
+      key: 'food',
+      vals: ['full', 'drop'],
+    },
+    lights: { label: 'The hall lights', note: 'Hall lights: on or off', key: 'power', vals: ['on', 'off'] },
+    window: {
+      label: 'The window',
+      note: 'Hall window: locked or open',
+      key: 'lock',
+      vals: ['locked', 'open'],
+    },
   },
   start(S) {
     begin(S, { robot: 'dock', feeder: 'full', lights: 'on', window: 'locked' });
@@ -51,7 +70,7 @@ const townhouse = {
           : copy
             ? 'You are in the copy.'
             : 'You are back at the real house.',
-        r.made ? 'The real one, called main, and your copy. What you save here stays here.' : '',
+        r.made ? `The real one is main, and ${S.on} is your copy. What you save here stays here.` : '',
       );
     if (r.v !== 'commit' && (r.v !== 'merge' || r.same || r.conf)) return;
     const dog = J4(w);
@@ -63,7 +82,7 @@ const townhouse = {
           : 'He howls like a wolf. Give him something else to think about first, like food.';
       if (copy)
         return say(S, t, m + ' But only in the copy. In the real house, everyone is still asleep.', 'note');
-      return caught(S, t, m + ' The owner is awake. In your copy, food came before the dark.');
+      return caught(S, t, m + ' Mr Vane is awake. Try things on your own branch, where nobody can hear it.');
     }
     if (w.robot === 'clean') return;
     if (has(w, PLAN))
@@ -76,97 +95,117 @@ const townhouse = {
       say(S, 'Dinner time!', 'The dog trots off to the kitchen.');
     else say(S, 'Saved.', 'Nobody stirs.');
   },
+  again(S) {
+    undo(S, 1);
+  },
   steps: [
+    login("You are in Mr Vane's garden. Everybody is asleep."),
     {
+      checkpoint: 1,
       t: 'Make a copy of the house',
-      m: 'git switch -c makes a branch and takes you there. This one will be called test.',
-      at: [346, 385, 'A very big dog'],
-      now: () => [{ c: 'git switch -c test', l: 'Make a copy and go there' }],
+      m: 'Make a branch to practise on. Give it any name you like, in one word, such as test.',
+      at: [346, 385, 'An enormous dog'],
+      teach: ['git switch -c'],
+      best: () => ({ c: 'git switch -c test' }),
       done: (S) => mine(S),
     },
     {
       on: 'copy',
-      t: 'Start the robot vacuum',
-      m: 'You are in the copy, so you can try anything. What does the dog think of the vacuum?',
+      t: 'Find out what the dog hates',
+      m: 'You are in the copy, so nothing can go wrong. Send the robot vacuum out to clean, save it, and see what he thinks.',
       at: [242, 388, 'The vacuum'],
-      now: () => [{ k: 'robot', v: 'clean' }],
-      done: (S) => S.w.robot === 'clean' || S.tried,
+      goals: (S) => [
+        ['The vacuum is set to clean', S.w.robot === 'clean'],
+        ['Saved on your branch', hd(S).w.robot === 'clean'],
+      ],
+      best: (S) => towards(S, { robot: 'clean' }, 1),
+      done: (S) => S.tried || (S.tried = S.on !== 'main' && hd(S).w.robot === 'clean'),
     },
     {
       on: 'copy',
-      t: 'Save it, in the copy',
-      m: 'Only the copy will change. The real house is the small picture on the left.',
-      now: (S) => [towards(S, { robot: 'clean' }, 1)],
-      done: (S) => S.tried || (S.tried = hd(S).w.robot === 'clean'),
-    },
-    {
-      on: 'copy',
-      free: 1,
       t: 'Your turn: find a plan that works',
-      m: 'Change something, then save it, as often as you like. Nothing you do here can wake anyone.',
+      m: 'Change the files until the whole list is done. Save as often as you like. In the copy, barking is free.',
       goals: planGoals,
-      now: (S) => switches(S, Object.keys(PLAN)),
       best: (S) => towards(S, PLAN, 1),
-      done: (S) => S.ready || (S.ready = S.on !== 'main' && has(hd(S).w, PLAN)),
+      keep: 1,
+      done: (S) => ready(S, PLAN),
     },
     {
       t: 'Go back to the real house',
-      m: 'Your plan works. git switch takes you back to main, the real house. Look at the lights when you get there.',
-      now: () => [{ c: 'git switch main', l: 'Go to the real house' }],
+      m: 'Your plan works, but only in the copy. Go back to main, and look at the lights when you get there.',
+      teach: ['git switch'],
+      best: () => ({ c: 'git switch main' }),
       done: (S) => S.on === 'main',
     },
     {
       on: 'main',
-      free: 1,
-      checkpoint: 1,
-      t: 'Your turn: do it for real',
-      m: 'Nothing has changed here. Your tests stayed in the copy. Use the same plan, but now a bark wakes the owner. Remember: he needs food before the lights go out.',
-      goals: planGoals,
-      now: (S) => switches(S, Object.keys(PLAN)),
-      best: (S) => towards(S, PLAN, 1),
-      done: (S) => S.on === 'main' && has(hd(S).w, PLAN),
+      t: 'Bring your plan into the real house',
+      m: "You don't have to do it all again. Git can bring everything from your branch into main. All the barking stays behind: the house only gets the finished plan.",
+      teach: ['git merge'],
+      best: (S) => bring(S, PLAN),
+      keep: 1,
+      done: (S) => has(S.all[S.br.main].w, PLAN),
     },
-    {
-      on: 'main',
-      t: 'Climb in',
-      m: 'The dog is eating, and the hall is dark.',
-      at: [360, 250, 'The trophy'],
-      now: () => [
-        {
-          a: 'Climb in and take the trophy',
-          f: (S) =>
-            win(
-              S,
-              'The trophy is yours!',
-              'You made your mistakes in a copy, where they cost nothing. That is why coders start almost every job with a new branch.',
-            ),
-        },
-      ],
-    },
+    leave('Log out and climb in', 'The dog is eating, the hall is dark, and the window is open.', [
+      360,
+      250,
+      'The trophy',
+    ]),
   ],
-  real: [
-    ['git switch -c', "Makes a branch: your own copy of the project, where you can't break the real one."],
-    ['git switch', 'Moves you between branches. Your files change to match.'],
+  win: [
+    'The trophy is yours!',
+    'You made your mistakes in a copy, where they cost nothing, and brought back only what worked. Coders start almost every job like this.',
   ],
+  found:
+    'The trophy says: "To Mr Vane, director of the city museum." His staff badge is still inside the cup.',
 };
 
 const SLEEPY = { coffee: 'off', radio: 'lullaby', heating: 'warm' };
 const theMuseum = {
   n: 'The museum',
-  p: 'Two plans. Make them one.',
+  p: 'Mr Vane runs it. You have his badge.',
+  host: 'museum',
   place: 'museum',
   med: 1,
   map: 1,
   others: ['lasers'],
   hidden: (S) => !S.listed,
-  goal: 'Take the diamond, together with your partner Mina.',
+  goal: 'Take the diamond, together with Mina.',
+  clue: 'Mr Vane\'s badge: "City museum. Director." The box will be called museum.',
   intro:
-    'Mina takes care of the lasers and you take care of the guard. You each work in your own branch, so nobody gets in the way. Then you will join the two halves in the real museum.',
-  teach: ['branch', 'merge'],
+    "Two problems: the lasers and the guard. Mina is already inside the box and takes the lasers. You take the guard. You each work on your own branch, so you never get in each other's way. Then you put the two halves together.",
+  teach: 'branch, joining two plans',
   loot: G(0, 0, gem, 0.72),
   scene: museum,
-  label: { coffee: 'Coffee machine', radio: 'Radio', heating: 'Heating' },
-  opts: { coffee: ['on', 'off'], radio: ['news', 'rock', 'lullaby'], heating: ['cool', 'warm'] },
+  files: {
+    coffee: {
+      label: 'The coffee machine',
+      note: 'Coffee machine: on or off',
+      key: 'power',
+      vals: ['on', 'off'],
+    },
+    radio: {
+      label: 'The radio',
+      note: "Guard's radio: news, rock or lullaby",
+      key: 'station',
+      vals: ['news', 'rock', 'lullaby'],
+    },
+    heating: { label: 'The heating', note: 'Heating: cool or warm', key: 'room', vals: ['cool', 'warm'] },
+    lasers: {
+      label: 'The lasers',
+      note: 'Lasers around the diamond: on or off',
+      key: 'power',
+      vals: ['on', 'off'],
+    },
+    case: {
+      label: 'The glass case',
+      note: 'Glass case: locked or open',
+      key: 'lock',
+      vals: ['locked', 'open'],
+    },
+  },
+  locked: (S, k) =>
+    ['lasers', 'case'].includes(k) && "That is Mina's half. She has it ready on her own branch.",
   start(S) {
     let w = { coffee: 'on', radio: 'news', heating: 'cool', lasers: 'on', case: 'locked' },
       p = 'a1f0';
@@ -234,125 +273,126 @@ const theMuseum = {
     undo(S, 1);
   },
   steps: [
+    login('Mina is already in there. Join her.'),
     {
       t: "Find Mina's branch",
-      m: 'Her half is ready. git branch lists every branch there is.',
+      m: 'Her half is ready. See which branches there are.',
       at: [440, 300, 'Lasers'],
-      now: () => [{ c: 'git branch', l: 'List all branches' }],
+      teach: ['git branch'],
+      best: () => ({ c: 'git branch' }),
       done: (S) => S.listed,
     },
     {
-      t: 'Make a branch for your half',
-      m: 'The same command as in the townhouse. This one will be called guard.',
+      t: 'Make your own branch',
+      m: 'You did this at the townhouse. This one is for the guard, so that would be a good name.',
       at: [240, 330, 'Your half'],
-      now: () => [{ c: 'git switch -c guard', l: 'Make a copy and go there' }],
+      best: () => ({ c: 'git switch -c guard' }),
       done: (S) => mine(S),
     },
     {
       on: 'copy',
-      free: 1,
       t: 'Your turn: put the guard to sleep',
-      m: 'What makes people sleepy? Change something, then save it, until all three are done.',
+      m: 'What makes people sleepy? Look at the files you have, change them, and save until he snores.',
       goals: (S) => [
         ['No more coffee', hd(S).w.coffee === 'off'],
         ['Soft music', hd(S).w.radio === 'lullaby'],
         ['A warm room', hd(S).w.heating === 'warm'],
       ],
-      now: (S) => switches(S, Object.keys(SLEEPY)),
       best: (S) => towards(S, SLEEPY, 1),
-      done: (S) => S.ready || (S.ready = S.on !== 'main' && has(hd(S).w, SLEEPY)),
+      keep: 1,
+      done: (S) => ready(S, SLEEPY),
     },
     {
-      t: 'Go back to the real museum',
-      m: 'Both halves work, each in its own copy. The real museum still knows nothing about them.',
-      now: () => [{ c: 'git switch main', l: 'Go to the real museum' }],
+      t: 'Go to the real museum',
+      m: 'Both halves work, each on its own branch. The real museum knows nothing about them yet.',
+      best: () => ({ c: 'git switch main' }),
       done: (S) => S.on === 'main',
     },
     {
       on: 'main',
-      free: 1,
       checkpoint: 1,
       t: 'Which half goes first?',
-      m: 'git merge brings a branch into the one you are in. Choose the order with care: the guard is awake, and he can see the lasers from where he stands.',
+      m: 'You have two branches to bring in. Choose the order with care: the guard is awake, and he can see the lasers from where he stands.',
       at: [240, 330, 'Wide awake'],
-      now: (S) => [
-        { c: 'git merge ' + mine(S), l: 'Put the guard to sleep' },
-        { c: 'git merge lasers', l: 'Switch off the lasers' },
-      ],
-      done: (S) => merged(S, mine(S)) || J5(S.all[S.br.main].w) === 'sleep',
+      best: (S) => bring(S, SLEEPY),
+      keep: 1,
+      done: (S) => J5(S.all[S.br.main].w) === 'sleep',
     },
     {
       on: 'main',
-      free: 1,
-      t: "Your turn: join Mina's half",
-      m: 'He is asleep, so now the lasers can go. Her branch is called lasers.',
+      t: "Now bring in Mina's half",
+      m: 'He is asleep, so the lasers can go.',
       at: [440, 300, 'Lasers'],
-      now: () => [{ c: 'git merge lasers', l: 'Switch off the lasers' }],
-      done: (S) => S.all[S.br.main].w.lasers === 'off',
+      best: (S) => ({ c: merged(S, 'lasers') ? 'git reset --hard e5d2' : 'git merge lasers' }),
+      keep: 1,
+      done: (S) => has(S.all[S.br.main].w, { lasers: 'off', case: 'open' }),
     },
-    {
-      on: 'main',
-      t: 'Take the diamond',
-      m: 'The guard is asleep, the lasers are off, and the case is open.',
-      at: [440, 190, 'The diamond'],
-      now: () => [
-        {
-          a: 'Take the diamond',
-          f: (S) =>
-            win(
-              S,
-              'The diamond is yours!',
-              'Two people worked at the same time without getting in each other\'s way. Then "merge" made their work one.',
-            ),
-        },
-      ],
-    },
+    leave('Log out and take the diamond', 'The guard is asleep, the lasers are off, and the case is open.', [
+      440,
+      190,
+      'The diamond',
+    ]),
   ],
-  real: [
-    ['git branch', 'Lists all the branches in a project.'],
-    [
-      'git merge',
-      'Brings another branch into the one you are on. Git joins the changes by itself when they are in different places.',
-    ],
+  win: [
+    'You have the diamond!',
+    "Two people worked at the same time without getting in each other's way, and Git made it one plan. That is how teams build software.",
   ],
+  found:
+    'Wait. This diamond is glass! A tiny label says: "Copy for display. The real stone is in the tiara, at the jeweller."',
 };
 
-const BOTH = 'Fixed the door. Nothing to report.';
-const RIGHT = { patrol: '23:00', door: 'unlocked', logbook: BOTH };
-const settled = (k) => (S) => (S.conf ? S.conf.f[k]?.pick != null : merged(S, 'plan'));
-const question = (k, t, m, at, first) => ({
+const BOTH = 'Fixed the door.\nNothing to report.';
+const question = (k, v, t, m, at, more) => ({
   conflict: 1,
-  free: 1,
-  checkpoint: first,
   t,
   m,
   at,
-  now: () => [{ pick: k }],
-  best: () => ({ pick: k, v: RIGHT[k] }),
-  done: settled(k),
+  best: () => ({ k, v }),
+  done: (S) => (S.conf ? S.conf.f[k]?.pick != null : merged(S, 'plan')),
+  ...more,
 });
 const jewelleryShop = {
   n: 'The jewellery shop',
-  p: 'You and the guard changed the same files.',
+  p: 'The diamond was glass. The real one is here.',
+  host: 'jeweller',
   place: 'shop',
   med: 1,
   map: 1,
-  goal: 'Take the tiara, without the guard noticing that his files changed.',
+  goal: 'Take the tiara with the real diamond, and leave no trace.',
+  clue: 'The label under the fake diamond: "The real stone is in the tiara, at the jeweller."',
   intro:
-    'Your plan is ready in your own branch. But while you were planning, the guard was working too, and he changed the same files. Git calls that a conflict. It sounds scary, but it only means: two answers, you choose.',
-  teach: [],
+    'You came by this afternoon and prepared everything on a branch called plan. But the guard works on the same box. While you were away, he changed some of the same files. Git calls that a conflict. It sounds scary, but it only means: two answers, and you choose.',
+  teach: 'merge conflicts',
   loot: G(0, 16, tiara, 0.72),
   scene: jewels,
-  label: { patrol: 'Patrol', door: 'Front door', logbook: 'Log book' },
-  opts: {},
-  picks: (k, c, S) => {
-    const [h, y] = S.on === 'main' ? [c.ours, c.theirs] : [c.theirs, c.ours];
-    return [
-      ["Keep the guard's", h],
-      ['Keep yours', y],
-      ...(k === 'logbook' ? [['Keep both', h + ' ' + y]] : []),
-    ];
+  files: {
+    patrol: {
+      label: 'The patrol',
+      note: 'When the guard walks his round',
+      key: 'time',
+      vals: ['21:00', '23:00', 'never'],
+    },
+    door: {
+      label: 'The door',
+      note: 'Front door: unlocked, locked or double-locked',
+      key: 'lock',
+      vals: ['unlocked', 'locked', 'double-locked'],
+    },
+    logbook: { label: 'The log book', note: 'Log book. The boss reads this at midnight' },
+    case: {
+      label: 'The glass case',
+      note: 'Glass case: locked or open',
+      key: 'lock',
+      vals: ['locked', 'open'],
+    },
+    lights: {
+      label: 'The lights',
+      note: 'Shop lights: bright or dim',
+      key: 'level',
+      vals: ['bright', 'dim'],
+    },
   },
+  locked: (S) => !S.conf && 'You prepared everything this afternoon. Nothing to change here.',
   start(S) {
     const w = { patrol: '21:00', door: 'locked', logbook: 'empty', case: 'locked', lights: 'bright' };
     begin(S, w);
@@ -380,7 +420,7 @@ const jewelleryShop = {
     if (r.v === 'switch')
       return say(
         S,
-        S.on === 'main' ? 'This is the real shop.' : 'You are in your copy.',
+        S.on === 'main' ? 'This is the real shop.' : 'You are on your own branch.',
         S.on === 'main'
           ? 'The guard moved his patrol, double locked the door and wrote in the log book.'
           : '',
@@ -407,7 +447,7 @@ const jewelleryShop = {
         '"I never wrote never."',
         'The guard checks his phone, sees that his patrol is gone, and gets up to look around. His own time would have been fine: it leaves you an hour.',
       );
-    if (w.logbook.startsWith('Nothing'))
+    if (!w.logbook.includes('Fixed'))
       return bad(
         'logbook',
         '"Where is my line?"',
@@ -429,7 +469,9 @@ const jewelleryShop = {
   },
   again(S) {
     if (!S.direct) {
-      S.br.plan = S.all[S.br.plan].p[0];
+      // main moved straight to the branch: put back the branch, and the guard's save
+      if (S.all[S.br.plan].p.length > 1) S.br.plan = S.all[S.br.plan].p[0];
+      S.back = { b: 'main', id: 'e5d2' };
       undo(S, 1);
       S.step = 0;
       return;
@@ -442,81 +484,75 @@ const jewelleryShop = {
     S.conf.f[S.wrong].pick = null;
   },
   steps: [
+    login('You are in the dark, right behind the glass door.'),
     {
       checkpoint: 1,
       t: 'Go to the real shop',
-      m: 'In your copy, everything is ready: no patrol, door unlocked, case open.',
-      now: () => [{ c: 'git switch main', l: 'Go to the real shop' }],
+      m: 'You are on your branch, plan. There, everything is ready: no patrol, the door unlocked, the case open. Now go to main.',
+      best: () => ({ c: 'git switch main' }),
       done: (S) => S.on === 'main',
     },
     {
       on: 'main',
-      free: 1,
-      t: 'Your turn: bring your plan in',
-      m: 'Compare the two columns in the table. Both of you changed the patrol, the door and the log book. Merge your branch, called plan, and see what Git does.',
-      now: () => [{ c: 'git merge plan', l: 'Bring your plan into the real shop' }],
+      t: 'Bring your plan in',
+      m: 'Compare the two columns in the table. The guard has been busy. Bring your branch into main anyway, and see what Git says.',
+      best: () => ({ c: 'git merge plan' }),
+      keep: 1,
       done: (S) => S.conf || merged(S, 'plan'),
     },
     question(
       'patrol',
-      'When does the guard walk his round?',
-      'It is 22:00 now. He picked this time himself, and he keeps checking it on his phone.',
+      '23:00',
+      'Conflict 1 of 3: the patrol',
+      "Open patrol.txt. Git put both answers in it: the guard's on top, yours below. Keep one line and delete the rest. It is 22:00 now, and he checks his own patrol time on his phone.",
       [256, 92, '22:00'],
-      1,
+      { checkpoint: 1 },
     ),
     question(
       'door',
-      'What about the door?',
-      "He won't look at it again until his round. And you still need to get in.",
+      'unlocked',
+      'Conflict 2 of 3: the door',
+      "He won't look at the lock again until his round. And you still need to get in.",
       [95, 250, 'The door'],
     ),
     question(
       'logbook',
-      'What should the log book say?',
-      'The guard will miss his own line if it disappears. And the boss, who reads it at midnight, wants to see "Nothing to report."',
+      BOTH,
+      'Conflict 3 of 3: the log book',
+      'Sometimes both are right. The guard will miss his line if it disappears, and the boss wants to read "Nothing to report."',
       [616, 312, 'The log book'],
     ),
     {
       conflict: 1,
       t: 'Tell Git they are settled',
-      m: 'You chose an answer for all three. git add marks them as done. The dot means: every file.',
-      now: () => [{ c: 'git add .', l: 'Mark all files as settled' }],
+      m: 'All three files have one answer again. Adding them marks them as done. You can do them all at once.',
+      teach: ['git add .'],
+      best: () => ({ c: 'git add .' }),
       done: (S) => (S.conf ? Object.values(S.conf.f).every((x) => x.added) : merged(S, 'plan')),
     },
     {
       conflict: 1,
-      free: 1,
-      t: 'Your turn: save the merge',
-      m: 'The real shop changes the moment you commit.',
+      t: 'Finish the merge',
+      m: 'One save, and the real shop changes.',
       at: [95, 250, 'Watch this'],
-      now: () => [{ c: 'git commit -m "Merge plan"', l: 'Save it' }],
+      best: (S) =>
+        Object.values(S.conf?.f || {}).every((x) => x.added)
+          ? { c: 'git commit -m "Merge plan"' }
+          : { c: 'git add .' },
       done: (S) => merged(S, 'plan') && S.st === 'play',
     },
-    {
-      t: 'Take the tiara',
-      m: 'The door is open, the case is open, and he is watching his burger.',
-      at: [420, 140, 'The tiara'],
-      now: () => [
-        {
-          a: 'Take the tiara',
-          f: (S) =>
-            win(
-              S,
-              'The tiara is yours!',
-              'Two people changed the same lines. You read both sides and kept what made sense. Plenty of coders are afraid of this, and you just did it in the dark.',
-            ),
-        },
-      ],
-    },
+    leave(
+      'Log out and take the tiara',
+      'The door is open, the case is open, and he is watching his burger.',
+      [420, 140, 'The tiara'],
+    ),
   ],
-  real: [
-    [
-      'A merge conflict',
-      'Happens when two people change the same lines. Git shows both, and you edit the file to what it should be.',
-    ],
-    ['git add, then git commit', 'Tells Git a conflict is settled, and finishes the merge.'],
-    ['git merge --abort', 'Calls the merge off and puts everything back. Nobody minds.'],
+  win: [
+    'The tiara is yours!',
+    'Two people changed the same lines. You read both sides and kept what made sense. Plenty of coders are afraid of this, and you just did it in the dark.',
   ],
+  found:
+    'The diamond in the tiara is real. And in its box lies a receipt from the bank, for something much bigger. That heist is still being planned.',
 };
 
 export default [townhouse, theMuseum, jewelleryShop];
